@@ -232,6 +232,36 @@ def watershed(image: np.ndarray, markers: np.ndarray) -> np.ndarray:
 
     return labels
 
+def segment_single_image_web(image, min_persistence):
+    gray = color.rgb2gray(image) if image.ndim == 3 else image.astype(np.float64)
+    gray = (gray - gray.min()) / (np.ptp(gray) + 1e-12)
+
+    coords, heights = find_local_minima(gray)
+    pairs = compute_persistence_pairs(gray, coords, heights)
+    markers = build_markers_from_persistence(gray.shape, pairs, min_persistence)
+    labels = watershed(gray, markers=markers)
+
+    unique_ids = np.unique(labels)
+
+    mapped = np.searchsorted(unique_ids, labels)
+    n_labels = max(len(unique_ids), 1)
+
+    cmap = plt.get_cmap("tab20", n_labels)
+    colors = (cmap(np.linspace(0.0, 1.0, n_labels))[:, :3] * 255).astype(np.uint8)
+
+    rng = np.random.default_rng(seed=42)
+    perm = rng.permutation(n_labels)
+    colors = colors[perm]
+
+    rgb = colors[mapped]
+
+
+    zero_as_black = False
+    if zero_as_black and 0 in unique_ids:
+        rgb[labels == 0] = (0, 0, 0)
+
+    return rgb
+
 def segment_single_image(image_path: Path, min_persistence: float) -> np.ndarray:
     print("Creating grayscale image...")
     gray = load_normalized_grayscale(image_path)
@@ -273,7 +303,7 @@ def save_viewable_segmentation(
     io.imsave(out_path, rgb, check_contrast=False)
     return out_path
 
-def process_dataset(input_dir: str, output_dir: str, min_persistence: float = 0.05) -> None:
+def process_dataset(input_dir: str, output_dir: str, min_persistence: float = 0.1) -> None:
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     extensions = {".png", ".jpg", ".jpeg", ".tif", ".tiff"}
@@ -292,4 +322,4 @@ def process_dataset(input_dir: str, output_dir: str, min_persistence: float = 0.
 
 
 if __name__ == "__main__":
-    process_dataset("./test_images", "./output", 0.1)
+    process_dataset("./test_images", "./output", 0.13)
