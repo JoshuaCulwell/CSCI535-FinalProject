@@ -1,0 +1,181 @@
+\usepackage[T1]{fontenc}
+\usepackage{mathtools}
+\usepackage{amsmath,amssymb}
+\usepackage[table,xcdraw]{xcolor}
+\usepackage{setspace}
+
+\usepackage{enumerate}
+\usepackage{courier}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage[noend]{algpseudocode}
+\usepackage[table,xcdraw]{xcolor}
+\usepackage{graphicx}
+
+\usepackage{thmtools}
+
+\usepackage{hyperref}
+\usepackage{cite}
+\usepackage{caption}
+\usepackage{subcaption}
+
+\newcommand{\eps}{\varepsilon}
+\newcommand{\rat}{{\mathbb Q}}
+\newcommand{\HH}{\mathbb{H}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ZZ}{\mathbb{Z}}
+\newcommand{\CC}{\mathbb{C}}
+\renewcommand{\O}{\mathcal{O}}
+\newcommand{\A}{\mathcal{A}}
+\newcommand{\B}{\mathcal{B}}
+\newcommand{\C}{\mathcal{C}}
+\newcommand{\simp}{simplicial complex}
+
+
+\newcommand{\score}[1]{|#1|}
+
+\usepackage{float}
+\usepackage{listings}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% LINES IN ALGO (below)
+\usepackage{etoolbox}
+\makeatletter
+% start with some helper code
+% This is the vertical rule that is inserted
+\newcommand*{\algrule}[1][\algorithmicindent]{%
+  \makebox[#1][l]{%
+    \hspace*{.2em}% <------------- This is where the rule starts from
+    \vrule height .75\baselineskip depth .25\baselineskip
+  }
+}
+
+\newcount\ALG@printindent@tempcnta
+\def\ALG@printindent{%
+    \ifnum \theALG@nested>0% is there anything to print
+    \ifx\ALG@text\ALG@x@notext% is this an end group without any text?
+    % do nothing
+    \else
+    \unskip
+    % draw a rule for each indent level
+    \ALG@printindent@tempcnta=1
+    \loop
+    \algrule[\csname ALG@ind@\the\ALG@printindent@tempcnta\endcsname]%
+    \advance \ALG@printindent@tempcnta 1
+    \ifnum \ALG@printindent@tempcnta<\numexpr\theALG@nested+1\relax
+    \repeat
+    \fi
+    \fi
+}
+% the following line injects our new indent handling code in place of the default spacing
+\patchcmd{\ALG@doentity}{\noindent\hskip\ALG@tlm}{\ALG@printindent}{}{\errmessage{failed to patch}}
+\patchcmd{\ALG@doentity}{\item[]\nointerlineskip}{}{}{} % no spurious vertical space
+% end vertical rule patch for algorithmicx
+\makeatother
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% LINES IN ALGO (above)
+
+% ... algorithms
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\renewcommand{\algorithmicensure}{\textbf{Output:}}
+\newcommand{\algoname}[1]{\textsc{#1}}
+\newcommand{\cancel}{\algoname{Cancel}}
+\newcommand{\extract}{\algoname{Extract}}
+\newcommand{\ecancel}{\algoname{ExtractCancel}}
+\newcommand{\eraw}{\algoname{ExtractRaw}}
+\newcommand{\erchild}{\algoname{ExtractRightChild}}
+\newcommand{\rllink}{\algoname{RecursiveLowerLink}}
+\newcommand{\cleankid}{\algoname{ChildCleanup}}
+% ... runtimes
+\newcommand{\erawrun}{$\Omega(n^2\log n)$}
+\newcommand{\ercspace}{$O(n)$}
+\newcommand{\ercrun}{$O(dn)$}
+% ... for theorems
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{property}[theorem]{Property}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{corollary}[theorem]{Corollary}
+
+% ... for referencing
+\renewcommand{\algref}[1]{Algorithm~\ref{alg:#1}}
+\renewcommand{\eqref}[1]{(\ref{eq:#1})}
+\newcommand{\shortalgref}[1]{Alg.~\ref{alg:#1}}
+\newcommand{\appendref}[1]{Appendix~\ref{append:#1}}
+\newcommand{\corref}[1]{Corollary~\ref{cor:#1}}
+\newcommand{\defref}[1]{Definition~\ref{def:#1}}
+\newcommand{\figref}[1]{Figure~\ref{fig:#1}}
+\newcommand{\lemref}[1]{Lemma~\ref{lem:#1}}
+\newcommand{\shortlemref}[1]{Lem.~\ref{lem:#1}}
+\newcommand{\lineref}[2]{Line~\ref{line:#2-#1} of \algref{#2}}
+\newcommand{\shortlineref}[2]{Line~\ref{line:#2-#1}}
+\newcommand{\shortlinerangeref}[3]{Lines~\ref{line:#3-#1}-\ref{line:#3-#2}}
+\newcommand{\partref}[2]{\thmref{#1}(\ref{part:#1-#2})}
+\newcommand{\partinref}[2]{(\ref{part:#1-#2})}
+\newcommand{\partdefref}[2]{Part (\ref{def:#1-#2}) of \defref{#1}}
+\newcommand{\secref}[1]{Section~\ref{sec:#1}}
+\newcommand{\thmref}[1]{Theorem~\ref{thm:#1}}
+\newcommand{\queref}[1]{Question~\ref{q:#1}}
+
+\graphicspath{{./}{images/}}
+
+\usepackage{color}
+\definecolor{darkorchid}{rgb}{0.6,0.196,0.8}
+\newcommand{\payAttention}[3]{{[[\color{#1}{\textbf{#2: }}\color{blue}{#3}]]}}
+% \newcommand{\payAttention}[3]{}
+\newcommand{\camera}[1]{}
+\newcommand{\todo}[1]{\payAttention{red}{TODO}{#1}}
+\newcommand{\xSays}[3]{\payAttention{#1}{#2 Says}{#3}}
+\newcommand{\brittany}[1]{\xSays{blue}{Brittany}{#1}}
+\newcommand{\dave}[1]{\xSays{magenta}{Dave}{#1}}
+\newcommand{\brad}[1]{\xSays{darkorchid}{Brad}{#1}}
+\newcommand{\ben}[1]{\xSays{red}{Ben}{#1}}
+\newcommand{\journal}[1]{}
+%\newcommand{\todo}[1]{\payAttention{red}{TODO}{#1}}
+
+%%% ... Macros Needed:
+
+\newcommand{\dgms}{\mathcal{D}}
+
+\newcommand{\argmin}{arg\,\min}
+\newcommand{\operation}[1]{\textrm{#1}}
+
+\let\dimName\dim
+\renewcommand{\dim}[1]{\dimName(#1)}
+
+\newcommand{\starK}[1]{\operation{star}_K(#1)}
+\newcommand{\closedStarK}[1]{\overline{\operation{star}}_K(#1)}
+\newcommand{\linkK}[1]{\operation{link}_K(#1)}
+\newcommand{\llinkK}[1]{\operation{lowerlink}_K(#1)}
+\newcommand{\hasseK}{\mathcal{H}}
+\newcommand{\dhasseK}{\mathcal{H}^*}
+\newcommand{\hasseKI}[1]{\hasseK_{#1}}
+\newcommand{\dhasseKI}[1]{\dhasseK_{#1}}
+\let\hasseEmpty\varnothing
+\newcommand{\hasseOrdK}{\hasseK^{ord}}
+
+\let\rchildName\rho
+\newcommand{\rchild}[1]{\rchildName(#1)}
+
+\let\lparentName\ell
+\newcommand{\lparent}[1]{\lparentName(#1)}
+
+\newcommand{\gradpaths}{\mathcal{G}_{\sigma}^j}
+
+\newcommand{\tails}{T}
+\newcommand{\heads}{H}
+\newcommand{\criticals}{C}
+\newcommand{\matches}{m}
+\newcommand{\up}[1]{up(#1)}
+\newcommand{\down}[1]{down(#1)}
+\newcommand{\maxh}{\tilde{f}}
+\newcommand{\gvf}{(\heads,\tails,\criticals,\matches)}
+\newcommand{\othergvf}{(\heads',\tails',\criticals',\matches')}
+\newcommand{\callerchild}{\erchild($K$,$f_0$)}
+
+% .. in proof of consistency
+\newcommand{\lrmatchoffset}{2^{1-2i} \delta}
+\newcommand{\lrchildoffset}{2^{-2i} \delta}
+\newcommand{\lrchildoffsetlowerdim}{2^{-2(i-1)} \delta}
+
+\newcommand{\lexlt}{<_{lex}}
+
