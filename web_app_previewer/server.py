@@ -6,7 +6,9 @@ import sys
 import numpy as np
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))
-from watershed_segmentation import segment_single_image_web
+from watershed_segmentation import segment_single_image_web as h0
+from h1_segmentation import segment_single_image_web as h1
+
 app = Flask(__name__)
 
 HTML = """
@@ -194,15 +196,15 @@ def segment():
 
     image = np.array(Image.open(uploaded))
 
-    result = segment_single_image_web(
+    result_h0 = h0(
         image,
         persistence_min
     )
-    result = Image.fromarray(result)
+    result_h0 = Image.fromarray(result_h0)
 
     output = BytesIO()
 
-    result.save(output, format="PNG")
+    result_h0.save(output, format="PNG")
 
     output.seek(0)
 
