@@ -1,20 +1,27 @@
 from pathlib import Path
 import numpy as np
 from scipy import ndimage as ndi
-from skimage import io, color
 import heapq
-import matplotlib.pyplot as plt
 
 from utils.segmentation import (
+    cardinal_neighbors,
+    colorize_labels,
     load_normalized_grayscale,
-    save_viewable_segmentation,
+    prepare_grayscale,
+    process_dataset as process_dataset_with,
 )
 
 
 def find_local_minima(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    # Neighborhood comparison: computes the minimum intensity in each 3x3 window
-    # Any pixel in image equal to that minimum is flagged in minima_mask
-    minima_mask = image == ndi.minimum_filter(image, size=3, mode="nearest")
+    # Neighborhood comparison: computes the minimum intensity over each pixel and its 4 cardinal
+    # neighbors (a "plus"-shaped window). Any pixel in image equal to that minimum is flagged in
+    # minima_mask.
+    # NOTE: this must use the same 4-connectivity as the union-find sweep below. With a full 3x3
+    # window, a pixel could be lower than its 4 cardinal neighbors but not its diagonals. That pixel
+    # starts a new component in the sweep without being recorded as a minimum, so its H0 class
+    # would be lost.
+    four_connectivity = ndi.generate_binary_structure(2, 1)
+    minima_mask = image == ndi.minimum_filter(image, footprint=four_connectivity, mode="nearest")
 
     # Ordering by birth height: np.argwhere(minima_mask) extracts (row, col) coordinates
     coords = np.argwhere(minima_mask)
@@ -69,12 +76,18 @@ def compute_persistence_pairs(
     # Union-Find helper and pixel sweep order
     # Walks up parent pointers to find the root of pixel x's connected component
     # while apploying path halving (parent[x] = parent[parent[x]]), keeping Union-Find
-    # operations nearly constant time
+    # operations nearly constant time.
+    # Written as a loop rather than recursion: long parent chains can otherwise exceed
+    # Python's recursion limit (1000) on larger images
     def find(x: int) -> int:
-        if parent[x] == -1: return x
+        while parent[x] != -1:
+            # Path halving: point x at its grandparent (if it has one) before stepping up
+            grandparent = parent[parent[x]]
+            if grandparent != -1: parent[x] = grandparent
 
-        parent[x] = find(parent[x])
-        return parent[x]
+            x = parent[x]
+
+        return x
 
     # image.ravel() flattens the 2D image into 1D and np.argsort() returns pixel indices
     # sorted from lowest to highest intensity using a stable sort so ties are handled
@@ -100,11 +113,8 @@ def compute_persistence_pairs(
         minima_id = minima_id_map[row, col]
         if minima_id != -1: comp_oldest_minima[pixel] = minima_id
 
-        # Loops over the 4 candinal neighbors of pixel
-        for n_row, n_col in ((row - 1, col), (row + 1, col), (row, col - 1), (row, col + 1)):
-            # Skip out of bound coordinates
-            if not (0 <= n_row < height and 0 <= n_col < width): continue
-
+        # Loops over the in-bounds 4 cardinal neighbors of pixel
+        for n_row, n_col in cardinal_neighbors(row, col, height, width):
             # Computes the flattened index and skips neighbor if it hasn't entered the sublevel set
             # yet (not active[neighbor])
             neighbor = n_row * width + n_col
@@ -211,10 +221,10 @@ def watershed(image: np.ndarray, markers: np.ndarray) -> np.ndarray:
     while heap:
         _, row, col, label = heapq.heappop(heap)
 
-        # Iterate through cardinal neighbors of the lowest pixel
-        for n_row, n_col in ((row - 1, col), (row + 1, col), (row, col - 1), (row, col + 1)):
-            # Skip out of bounds pixels or already visited pixels
-            if not (0 <= n_row < height and 0 <= n_col < width) or visited[n_row, n_col]: continue
+        # Iterate through the in-bounds cardinal neighbors of the lowest pixel
+        for n_row, n_col in cardinal_neighbors(row, col, height, width):
+            # Skip already visited pixels
+            if visited[n_row, n_col]: continue
 
             # Update visited
             visited[n_row, n_col] = True
@@ -228,67 +238,51 @@ def watershed(image: np.ndarray, markers: np.ndarray) -> np.ndarray:
 
     return labels
 
-def segment_single_image_web(image, min_persistence):
-    gray = color.rgb2gray(image) if image.ndim == 3 else image.astype(np.float64)
-    gray = (gray - gray.min()) / (np.ptp(gray) + 1e-12)
-
+def segment_grayscale(
+    gray: np.ndarray,
+    min_persistence: float,
+    verbose: bool = False,
+) -> tuple[np.ndarray, list[tuple[float, float, int, int]]]:
+    # The full H0 pipeline on an already prepared grayscale image. Returns both the region labels and
+    # the persistence pairs, so later code (diagrams, barcodes, verification) can reuse the pairs
+    if verbose: print("Finding local minima...")
     coords, heights = find_local_minima(gray)
+
+    if verbose: print("Finding persistence pairs...")
     pairs = compute_persistence_pairs(gray, coords, heights)
+
+    if verbose: print("Building markers from persistence pairs...")
     markers = build_markers_from_persistence(gray.shape, pairs, min_persistence)
+
+    if verbose: print("Running watershed on grayscale image and markers...")
     labels = watershed(gray, markers=markers)
 
-    unique_ids = np.unique(labels)
-
-    mapped = np.searchsorted(unique_ids, labels)
-    n_labels = max(len(unique_ids), 1)
-
-    cmap = plt.get_cmap("tab20", n_labels)
-    colors = (cmap(np.linspace(0.0, 1.0, n_labels))[:, :3] * 255).astype(np.uint8)
-
-    rng = np.random.default_rng(seed=42)
-    perm = rng.permutation(n_labels)
-    colors = colors[perm]
-
-    rgb = colors[mapped]
+    if verbose: print("Done!")
+    return labels, pairs
 
 
-    zero_as_black = False
-    if zero_as_black and 0 in unique_ids:
-        rgb[labels == 0] = (0, 0, 0)
+def segment_single_image_web(image: np.ndarray, min_persistence: float) -> np.ndarray:
+    # Used by the web previewer: takes a raw image array and returns a colored segmentation
+    gray = prepare_grayscale(image)
+    labels, _ = segment_grayscale(gray, min_persistence)
+    return colorize_labels(labels)
 
-    return rgb
 
 def segment_single_image(image_path: Path, min_persistence: float) -> np.ndarray:
     print("Creating grayscale image...")
     gray = load_normalized_grayscale(image_path)
-    print("Finding local minima...")
-    coords, heights = find_local_minima(gray)
-    print("Finding persistence pairs...")
-    pairs = compute_persistence_pairs(gray, coords, heights)
-    print("Building markers form persistence pairs...")
-    markers = build_markers_from_persistence(gray.shape, pairs, min_persistence)
-    print("Running watershed on grayscale image and markers...")
-    segmented_image = watershed(gray, markers=markers)
-    print("Done!")
+    segmented_image, _ = segment_grayscale(gray, min_persistence, verbose=True)
     return segmented_image
 
 
 def process_dataset(input_dir: str, output_dir: str, min_persistence: float = 0.1) -> None:
-    out_path = Path(output_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-    extensions = {".png", ".jpg", ".jpeg", ".tif", ".tiff"}
-
-    for image_path in sorted(Path(input_dir).iterdir()):
-        if image_path.suffix.lower() not in extensions: continue
-
-        segments = segment_single_image(image_path, min_persistence=min_persistence)
-        
-        io.imsave(
-            out_path / f"{image_path.stem}_seg.png",
-            segments.astype(np.uint16),
-            check_contrast=False,
-        )
-        save_viewable_segmentation(out_path / f"{image_path.stem}_seg.png")
+    process_dataset_with(
+        input_dir,
+        output_dir,
+        segment_function=segment_single_image,
+        min_persistence=min_persistence,
+        output_suffix="_seg",
+    )
 
 
 if __name__ == "__main__":
