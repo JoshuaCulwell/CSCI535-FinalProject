@@ -1,0 +1,649 @@
+\documentclass[aspectratio=169,t,fleqn]{beamer}
+\setlength{\mathindent}{0pt}
+\setbeamercovered{invisible}
+
+\usetheme{Boadilla}
+\usecolortheme{seahorse}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{section page}{%
+    \begin{beamercolorbox}[sep=12pt,center,rounded=true,shadow=true]{section 
+    title}
+        \usebeamerfont{section title}\insertsection\par
+    \end{beamercolorbox}%
+}
+\title[Image Segmentation]{Image Segmentation}
+\subtitle{subtitle}
+\author{Joshua, Paul, Wyatt}
+\institute{CSCI 535}
+\date{}
+
+\newcommand{\imagepanel}[4][1-]{%
+    \begin{column}{0.31\textwidth}
+        \centering
+        \uncover<#1>{%
+            \textbf{#2}\par\smallskip
+            \includegraphics[width=\linewidth,height=0.46\textheight,
+                keepaspectratio]{figs/#3}\par\smallskip
+            {\tiny #4\par}
+        }%
+    \end{column}%
+}
+\usepackage{animate}
+\usepackage{tikz} 
+\definecolor{componentpurple}{RGB}{95,55,255}
+
+\begin{document}
+
+\begin{frame}[c]
+  \titlepage
+\end{frame}
+
+\section{What is Image Segmentation?}
+\begin{frame}[plain,c]
+    \sectionpage
+\end{frame}
+
+\begin{frame}{What Is Image Segmentation?}
+    \textbf{Image segmentation} divides an image into meaningful
+    regions by assigning a label to each pixel.
+    
+    \medskip
+    
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.48\textwidth}
+            \centering
+            \includegraphics[width=\linewidth,height=0.46\textheight,
+            keepaspectratio]{figs/segmentation-original.jpg}\\
+            \small Original image
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \centering
+            \uncover<2->{%
+                \includegraphics[width=\linewidth,height=0.46\textheight,
+                    keepaspectratio]{figs/segmentation-mask.png}\par
+                {\small Segmentation mask\par}
+            }
+        \end{column}
+    \end{columns}
+    
+    \medskip
+    {\tiny Images by Martin Thoma, Wikimedia Commons (CC0).}
+\end{frame}
+
+\begin{frame}{Why Is Image Segmentation Useful?}
+    \begin{columns}[T,onlytextwidth]
+
+        \imagepanel[1-]{Map buildings}{buildings.png}{%
+            \href{https://huggingface.co/datasets/hotosm/vhr-building-segmentation}
+                {HOT / OpenAerialMap / OpenStreetMap}\\CC BY 4.0, mask overlay}
+
+        \imagepanel[2-]{Outline a tumor}{brain.png}{%
+            \href{https://commons.wikimedia.org/wiki/File:Studierfenster_Brain_Tumor_Segmentation.png}
+                {EmmaWiki2020 / Studierfenster}\\CC BY-SA 4.0}
+
+        \imagepanel[3-]{Find the motorcycle}{captcha.png}{%
+            \href{https://commons.wikimedia.org/wiki/File:Motorcycle_parked_on_the_side_of_the_street.jpg}
+                {mycurrency.com / Wikimedia Commons}\\%
+            \href{https://creativecommons.org/licenses/by-sa/4.0/}{CC BY-SA 4.0}, cropped and tiled}
+    \end{columns}
+\end{frame}
+
+
+\section{How To Segment an Image Algorithmically}
+\begin{frame}[plain,c]
+    \sectionpage
+\end{frame}
+
+\begin{frame}{Segmenting into Two with Otsu's Method}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.48\textwidth}
+            \begin{itemize}
+                \item Otsu's method uses a brightness histogram to split
+                the image into two groups of pixels.
+                \item<2-> Otsu picks the cutoff that ``best" separates the
+                darker and brighter groups.
+            \end{itemize}
+        \end{column}
+        
+        \begin{column}{0.48\textwidth}
+            \centering
+            \includegraphics[width=\linewidth]{figs/otsu-mask.jpg}\par
+            \smallskip
+            {\tiny Pikez33, Wikimedia Commons, CC BY 1.0.}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Otsu's Method: Building the Histogram}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.58\textwidth}
+            \textbf{Read the pixels row by row.}
+            \[
+            8,\;1,\;7,\;2,\;7,\;1,\;3,\;8,\;2
+            \]
+            
+            \uncover<2->{%
+                \textbf{Count how often each value appears.}
+                \[
+                \begin{array}{c|ccccc}
+                    \text{Intensity} & 1 & 2 & 3 & 7 & 8 \\
+                    \hline
+                    \text{Frequency} & 2 & 2 & 1 & 2 & 2
+                \end{array}
+                \]
+            }
+        \end{column}
+        
+        \begin{column}{0.37\textwidth}
+            \centering
+            \includegraphics[height=0.27\textheight,trim=16bp 0 0 0,clip]
+            {figs/3x3gray.png}\par
+            \smallskip
+            \includegraphics[height=0.27\textheight,trim=0 0 16bp 0,clip]
+            {figs/3x3number.png}\par
+            \smallskip
+            {\scriptsize Scale: \(0=\) black, \(9=\) white.}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Otsu's Method: Defining the Two Classes}
+    For a threshold \(i\), split the pixels into two classes:
+    \begin{itemize}
+        \item \(C_0\): pixels with intensity \(\le i\), shown in black.
+        \item \(C_1\): pixels with intensity \(> i\), shown in white.
+    \end{itemize}
+    
+    \medskip
+    \textbf{Example at threshold \(i=3\)}\par
+    The line in the histogram marks the split. Each frequency
+    tells us how many times to list that intensity.
+    
+    \[
+    \begin{array}{r|ccc|cc}
+        \text{Intensity} & 1 & 2 & 3 & 7 & 8 \\ \hline
+        \text{Frequency} &
+        \alert<2>{2} & \alert<2>{2} & \alert<2>{1} &
+        \alert<3>{2} & \alert<3>{2}
+    \end{array}
+    \]
+    
+    \[
+    \begin{aligned}
+        &\uncover<2->{C_0:\;1,1,2,2,3} \\[4pt]
+        &\uncover<3->{C_1:\;7,7,8,8}
+    \end{aligned}
+    \]
+\end{frame}
+
+\begin{frame}{How Does Otsu Score a Split?}
+    For each class \(C_j\), calculate two things:
+    \begin{itemize}
+        \item \(w_j\): the number of pixels in \(C_j\) divided by
+        the total number of pixels.
+        \item \(\mu_j\): the average intensity of the pixels in \(C_j\).
+    \end{itemize}
+    
+    \uncover<2->{%
+        \medskip
+        Use those values to score threshold \(i\):
+        \[
+        S(i)=w_0w_1(\mu_0-\mu_1)^2.
+        \]
+        Otsu chooses the threshold with the highest score.
+    }
+\end{frame}
+
+\begin{frame}{Otsu's Method: Scoring Threshold \(i=1\)}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.60\textwidth}
+            \textbf{Black pixels} \(C_0\)\textbf{:} \(1,1\)
+            \[
+            w_0=\frac{2}{9},
+            \qquad
+            \mu_0=\frac{1+1}{2}=1
+            \]
+            
+            \uncover<2->{%
+                \textbf{White pixels} \(C_1\)\textbf{:} \(2,2,3,7,7,8,8\)
+                \[
+                w_1=\frac{7}{9},
+                \qquad
+                \mu_1=\frac{2+2+3+7+7+8+8}{7}=\frac{37}{7}
+                \]
+            }
+            
+            \uncover<3->{%
+                \textbf{Score at threshold}
+                \[
+                S(1)=\frac{2}{9}\times\frac{7}{9}
+                \left(1-\frac{37}{7}\right)^2
+                \approx \boxed{3.17}
+                \]
+            }
+        \end{column}
+        
+        \begin{column}{0.35\textwidth}
+            \centering
+            \includegraphics[height=0.27\textheight]
+            {figs/otsu-mask-threshold-1.png}\par\smallskip
+            \includegraphics[height=0.27\textheight]
+            {figs/3x3number.png}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Otsu's Method: Scoring Threshold \(i=2\)}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.60\textwidth}
+            \textbf{Black pixels} \(C_0\)\textbf{:} \(1,1,2,2\)
+            \[
+            w_0=\frac{4}{9},
+            \qquad
+            \mu_0=\frac{1+1+2+2}{4}=1.5
+            \]
+            
+            \uncover<2->{%
+                \textbf{White pixels} \(C_1\)\textbf{:} \(3,7,7,8,8\)
+                \[
+                w_1=\frac{5}{9},
+                \qquad
+                \mu_1=\frac{3+7+7+8+8}{5}=6.6
+                \]
+            }
+            
+            \uncover<3->{%
+                \textbf{Score at threshold}
+                \[
+                S(2)=\frac{4}{9}\times\frac{5}{9}(1.5-6.6)^2
+                \approx \boxed{6.42}
+                \]
+            }
+        \end{column}
+        
+        \begin{column}{0.35\textwidth}
+            \centering
+            \includegraphics[height=0.27\textheight]
+            {figs/otsu-mask-threshold-2.png}\par\smallskip
+            \includegraphics[height=0.27\textheight]
+            {figs/3x3number.png}
+        \end{column}
+    \end{columns}
+\end{frame}
+\begin{frame}{Which Threshold Does Otsu Choose?}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.55\textwidth}
+            \raggedright
+        
+            \renewcommand{\arraystretch}{1.25}
+            \begin{tabular}{c r}
+                \textbf{Threshold \(i\)} & \textbf{Score \(S(i)\)} \\
+                \hline
+                1 & 3.17 \\
+                2 & 6.42 \\
+                {\alt<2->{\color{red}}{}3} &
+                {\alt<2->{\color{red}}{}8.02} \\
+                7 & 3.84
+            \end{tabular}
+            
+            \medskip
+            \uncover<2->{%
+                \textbf{Choose \(i=3\).}\par
+            }
+        \end{column}
+        
+        \begin{column}{0.40\textwidth}
+            \centering
+            \uncover<3->{%
+                \includegraphics[height=0.26\textheight]
+                {figs/otsu-mask-threshold-3.png}\par
+                {\footnotesize Otsu segmentation at \(i=3\)}\par
+            }
+            
+            \smallskip
+            \uncover<4->{%
+                \includegraphics[height=0.26\textheight]
+                {figs/3x3gray.png}\par
+                {\footnotesize Original grayscale image}\par
+            }
+        \end{column}
+    \end{columns}
+\end{frame}
+\begin{frame}{Otsu's Algorithm and Time Complexity}
+    Let \(N\) be the number of pixels and \(L\) the number of
+    possible intensity levels.
+    
+    \begin{enumerate}
+        \item<1-> \textbf{Count the pixels at each intensity.}
+        Read the image once to build its histogram.
+        
+        \item<2-> \textbf{Sweep through the thresholds.}
+        At each step, move the pixels at the new intensity
+        from \(C_1\) to \(C_0\). Update each class's pixel
+        count and total intensity using the histogram.
+        
+        \item<3-> \textbf{Keep the best threshold.}
+        Use the running counts and sums to compute
+        \(S(i)=w_0w_1(\mu_0-\mu_1)^2\) for each split
+        with two nonempty classes. Keep the highest score.
+        
+        \item<4-> \textbf{Make the mask.}
+        Compare every pixel with the winning threshold.
+    \end{enumerate}
+    
+    \uncover<5->{%
+        \begin{block}{Time complexity}
+            Histogram \(\Theta(N)\), threshold sweep \(\Theta(L)\), mask 
+            \(O(N)\).
+            Total time \(\boxed{\Theta(N+L)}\).
+        \end{block}
+    }
+    \uncover<6->{Unfortunately, this does not use computational topology tools. 
+    So....}
+\end{frame}
+
+\section{Image Segmentation with Computational Topology}
+
+\begin{frame}[plain,c]
+    \sectionpage
+\end{frame}
+
+\begin{frame}[t]{Segmenting an Image with Watershed}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.57\textwidth}
+            \begin{itemize}
+\item<1-> Watershed treats a grayscale image as terrain, with
+grayscale values giving the intensity.
+
+\item<2-> At each pixel, watershed compares its intensity with its
+neighbors. It looks at how the higher neighbors connect to one
+another to identify minima, maxima, saddles, and regular points.
+
+\item<3-> At a saddle, watershed creates boundaries that extend and eventually 
+segment the image. 
+            \end{itemize}
+        \end{column}
+        
+        \begin{column}{0.38\textwidth}
+            \centering
+            \includegraphics[height=0.26\textheight]
+            {figs/watershed-gradient.png}\par
+            {\scriptsize MRI gradient\par}
+            
+            \smallskip
+            
+            \includegraphics[height=0.26\textheight]
+            {figs/watershed-regions-revised.png}\par
+            {\scriptsize Watershed regions\par}
+            
+            \smallskip
+            
+            {\tiny Segmentation adapted from Jean Cousty (2007).
+                Cropped and recolored.
+                \href{https://commons.wikimedia.org/wiki/File:Watershed_of_gradient_of_MRI_heart_image.png}{Source}
+                $\cdot$
+                \href{https://creativecommons.org/licenses/by-sa/3.0/}{CC BY-SA 
+                3.0}.\par}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Determining minima, maxima, saddles, and regular points}
+    \begin{itemize}
+        \item<1-> \textbf{Minimum.} All neighbors are higher than the
+        current pixel.
+        
+        \item<2-> \textbf{Maximum.} All neighbors are lower than the
+        current pixel.
+        
+        \item<3-> \textbf{Saddle.} The higher neighbors form two or more
+        connected groups along the edges of the triangulation.
+        
+        \item<4-> \textbf{Regular point.} Some neighbors are higher and
+        some are lower, and the higher neighbors form exactly one
+        connected group.
+    \end{itemize}
+    
+    \medskip
+    
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.48\textwidth}
+            \centering
+            \visible<5->{%
+                \textbf{Saddle}\\[3pt]
+                \(\begin{array}{|c|c|c|}
+                    \hline
+                    3 & \textcolor{blue}{12} & 4 \\ \hline
+                    5 & \mathbf{8}           & 6 \\ \hline
+                    2 & \textcolor{blue}{11} & 7 \\ \hline
+                \end{array}\)\\[3pt]
+                {\small Two separate groups of higher neighbors}
+            }
+        \end{column}
+        
+        \begin{column}{0.48\textwidth}
+            \centering
+            \visible<6->{%
+                \textbf{Regular point}\\[3pt]
+                \(\begin{array}{|c|c|c|}
+                    \hline
+                    3 & \textcolor{blue}{12} & 4 \\ \hline
+                    5 & \mathbf{8}           & 6 \\ \hline
+                    2 & 1                    & 7 \\ \hline
+                \end{array}\)\\[3pt]
+                {\small One connected group of higher neighbors}
+            }
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Classifying Points in Our Watershed Image}
+    \definecolor{componentpurple}{RGB}{95,55,255}
+    
+    \noindent
+    \begin{minipage}[t]{0.48\textwidth}
+        \vspace{0pt}
+        \small
+        \textbf{Selected points}\par
+        {\scriptsize Coordinates are (row, column).}\par
+        \medskip
+        
+        \visible<2->{%
+            \textcolor{blue}{\textbf{Minima}}\par
+            \((13,6)\), \((9,18)\)\par
+        }
+        \medskip
+        
+        \visible<3->{%
+            \textcolor{red}{\textbf{Maxima}}\par
+            \((3,15)\), \((7,4)\)\par
+        }
+        \medskip
+        
+        \visible<4->{%
+            \textcolor{green!55!black}{\textbf{Saddles}}\par
+            \((8,19)\), \((15,5)\)\par
+        }
+        \medskip
+        
+        \visible<5->{%
+            \textcolor{orange!85!black}{\textbf{Regular points}}\par
+            \((8,14)\), \((3,7)\)\par
+        }
+    \end{minipage}\hfill%
+    \begin{minipage}[t]{0.49\textwidth}
+        \vspace{0pt}
+        \centering
+        \begin{tikzpicture}[
+            x=0.04\textheight,
+            y=0.04\textheight,
+            line width=1pt,
+            component/.style={draw=componentpurple,line width=1.3pt}
+            ]
+            \node[anchor=south west,inner sep=0,outer sep=0]
+            at (0,0) {%
+                \includegraphics[height=0.8\textheight]
+                {figs/watershed-branching-ridge-0-to-100.png}%
+            };
+            
+            \begin{scope}[overlay]
+                \only<2->{%
+                    \draw[blue] (5,7) rectangle (6,8);
+                    \draw[blue] (17,11) rectangle (18,12);
+                }
+                \only<3->{%
+                    \draw[red] (14,17) rectangle (15,18);
+                    \draw[red] (3,13) rectangle (4,14);
+                }
+                \only<4->{%
+                    \draw[green!55!black] (18,12) rectangle (19,13);
+                    \draw[component] (18.08,13.08) rectangle (18.92,13.92);
+                    \draw[component] (18.08,11.08) rectangle (18.92,11.92);
+                    \draw[green!55!black] (4,5) rectangle (5,6);
+                    \draw[component] (3.08,6.08) rectangle (4.92,6.92);
+                    \draw[component] (5.08,5.08) rectangle (5.92,5.92);
+                }
+                \only<5->{%
+                    \draw[orange!85!black] (13,12) rectangle (14,13);
+                    \draw[component] (14.08,12.08) rectangle (14.92,13.92);
+                    \draw[orange!85!black] (6,17) rectangle (7,18);
+                    \draw[component] (5.08,16.08) rectangle (5.92,18.92);
+                }
+            \end{scope}
+        \end{tikzpicture}\par
+    \end{minipage}
+\end{frame}
+
+\begin{frame}[t]{Tracing the Watershed Boundaries}
+    \noindent
+    \begin{minipage}[t]{0.46\textwidth}
+        \vspace{0pt}
+        \begin{itemize}
+            \item Visit pixels from lowest to highest intensity.
+            
+            \item At a saddle, mark one edge to the highest neighbor
+            in each connected group of higher neighbors.
+            
+            \item If a marked edge reaches a regular point, continue
+            to its highest neighbor. At a maximum, stop.
+        \end{itemize}
+        
+        \smallskip
+
+    \end{minipage}\hfill%
+    \begin{minipage}[t]{0.51\textwidth}
+        \vspace{0pt}
+        \centering
+       \animategraphics[autoplay,poster=first,height=0.8\textheight]
+       {0.6}{figs/watershed-0-to-100-frames/sweep-}{00}{17}
+    \end{minipage}
+\end{frame}
+
+\begin{frame}[t]{Watershed Produces Too Many Regions}
+    \begin{itemize}
+        \item<1-> Watershed creates a basin for each local minimum.
+        Small intensity variations can create extra minima,
+        splitting one object into several regions.
+        
+        \item<2-> \textbf{Fix: merge basins using persistence.}
+        As the water rises, a basin is born at a minimum.
+        Its persistence is the difference in height between
+        that minimum and the saddle where it would first
+        merge into an older basin.
+        
+        \item<3-> Remove boundaries associated with low-persistence
+        basins first. This merges shallow basins while keeping
+        more prominent regions separate.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{Using Persistence to Simplify Our Segmentation}
+    \noindent
+    \begin{minipage}[t]{0.42\textwidth}
+        \vspace{0pt}
+        \begin{itemize}
+            \item<1-> Each bar starts when a basin forms and ends at
+            the intensity where it would merge into an older basin.
+            
+            \item<2-> The shortest visible bar runs from \(32.33\) to \(33.33\).
+            Its persistence is \(33.33-32.33=1.00\).
+            
+            \item<3-> Start with the least persistent basins and remove
+            the boundaries that separate them from the basins
+            they would merge into.
+        \end{itemize}
+    \end{minipage}\hfill%
+    \begin{minipage}[t]{0.55\textwidth}
+        \vspace{0pt}
+        \centering
+        \includegraphics[height=0.40\textheight]
+        {figs/ridge-0-to-100-watershed.png}\par
+        \smallskip
+        \includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]
+        {figs/watershed-0-to-100-barcode.png}
+    \end{minipage}
+\end{frame}
+\begin{frame}[c]{Watershed Before and After Persistence Filtering}
+    \noindent
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figs/watershed-branching-ridge-0-to-100.png}\par
+        \smallskip
+        \textbf{Grayscale input}
+    \end{minipage}\hfill%
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figs/ridge-0-to-100-watershed.png}\par
+        \smallskip
+        \textbf{Watershed}\par
+        {\small 18 basins}
+    \end{minipage}\hfill%
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figs/ridge-0-to-100-persistence-10.png}\par
+        \smallskip
+        \textbf{After persistence filtering}\par
+        {\small 8 basins at cutoff 10}
+    \end{minipage}
+\end{frame}
+
+\begin{frame}[t]{Watershed and Persistence: Time Complexity}
+    Let \(N\) be the number of pixels in the image.
+    
+    \medskip
+    \textbf{Watershed}
+    \begin{itemize}
+        \item<1-> Sort the pixels by intensity using a comparison sort
+        such as mergesort. This takes \(\Theta(N\log N)\).
+        \item<2-> Sweep from low to high, checking the upper link and
+        marking edges. Each pixel has a bounded number of neighbors,
+        so the sweep takes \(\Theta(N)\).
+        \item<3-> \textbf{Total watershed time:}
+        \(\boxed{\Theta(N\log N)}\).
+    \end{itemize}
+    
+    \medskip
+    \uncover<4->{\textbf{Persistence filtering}}
+    \begin{itemize}
+        \item<4-> Reuse the sorted order. Track connected components
+        with union--find and record when a younger basin merges
+        into an older one.
+        \item<5-> Merge basins below the persistence cutoff and keep
+        the boundaries between the remaining basins.
+        \textbf{Additional time:} \(O(N\alpha(N))\).
+    \end{itemize}
+\end{frame}
+
+\section{Comparing/Contrasting Algorithms.}
+\begin{frame}[plain,c]
+    \sectionpage
+\end{frame}
+
+\section{Results.}
+\begin{frame}[plain,c]
+    \sectionpage
+\end{frame}
+\end{document}
