@@ -1,2 +1,23 @@
 venv/
-*__pycache__*
+
+# Python
+__pycache__/
+*.pyc
+
+# LaTeX build artifacts (latexmk puts them in build/)
+build/
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+*.vrb
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+*.bbl
+*.blg
+*.bcf
+*.run.xml
