@@ -231,7 +231,7 @@ def process_dataset_h1(input_dir: str, output_dir: str, min_persistence: float =
         input_dir,
         output_dir,
         segment_function=segment_single_image_h1,
-        min_persistence=min_persistence,
+        segment_parameter=min_persistence,
         output_suffix="_h1_seg",
     )
 

@@ -280,7 +280,7 @@ def process_dataset(input_dir: str, output_dir: str, min_persistence: float = 0.
         input_dir,
         output_dir,
         segment_function=segment_single_image,
-        min_persistence=min_persistence,
+        segment_parameter=min_persistence,
         output_suffix="_seg",
     )
 

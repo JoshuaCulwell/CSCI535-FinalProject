@@ -107,7 +107,7 @@ def process_dataset(
     input_dir: str,
     output_dir: str,
     segment_function: Callable[[Path, float], np.ndarray],
-    min_persistence: float,
+    segment_parameter: float,  # min_persistence, min_depth, or n_classes, depending on the method
     output_suffix: str,
 ) -> None:
     # Runs segment_function on every image in input_dir, saving the raw labels and a viewable copy
@@ -119,7 +119,7 @@ def process_dataset(
         if image_path.suffix.lower() not in extensions: continue
 
         print(f"--- {image_path.name} ---")
-        segments = segment_function(image_path, min_persistence)
+        segments = segment_function(image_path, segment_parameter)
 
         raw_output_path = out_path / f"{image_path.stem}{output_suffix}.png"
         io.imsave(
