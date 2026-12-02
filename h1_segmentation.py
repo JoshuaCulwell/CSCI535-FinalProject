@@ -1,56 +1,79 @@
 from pathlib import Path
 import numpy as np
-import matplotlib.pyplot as plt
-from skimage import io, color
-from skimage.transform import resize
+
 from utils.segmentation import (
+    colorize_labels,
     load_normalized_grayscale,
-    save_viewable_segmentation,
+    prepare_grayscale,
+    process_dataset as process_dataset_with,
 )
 
 
-def build_cubical_filtration(image: np.ndarray) -> list[tuple[float, int, tuple[str, int, int], tuple[int, ...]]]:
+# A cell's ID is (kind, row, col) with kind one of "vertex", "edge_h", "edge_v", "face".
+# A filtration entry is (filtration value, dimension, cell ID, boundary cell indices)
+CellId = tuple[str, int, int]
+FiltrationCell = tuple[float, int, CellId, tuple[int, ...]]
+
+# An H1 pair is (birth, death, cycle edges, enclosed pixels)
+H1Pair = tuple[float, float, list[CellId], list[tuple[int, int]]]
+
+
+def lowest_adjacent_pixel_value(
+    image: np.ndarray,
+    adjacent_pixels: list[tuple[int, int]],
+) -> float:
+    # A lower-dimensional cell (vertex or edge) touches up to 4 / 2 pixels. Drops the ones that fall
+    # outside the image and returns the smallest intensity among the rest
     height, width = image.shape
+    values = [
+        float(image[row, col])
+        for row, col in adjacent_pixels
+        if 0 <= row < height and 0 <= col < width
+    ]
+    return min(values)
 
-    # Compute corner vertex values on an (H + 1, W + 1) grid by averaging neighboring pixels
-    padded = np.pad(image, pad_width=1, mode="edge")
-    vertex_values = np.zeros((height + 1, width + 1), dtype=np.float64)
-    for row in range(height + 1):
-        for col in range(width + 1):
-            vertex_values[row, col] = float(np.mean(padded[row : row + 2, col : col + 2]))
 
+def build_cubical_filtration(image: np.ndarray) -> list[FiltrationCell]:
+    # Builds the sublevel-set filtration of the image as a cubical complex using the standard
+    # "T-construction" (top-cell construction), the same one GUDHI uses for top_dimensional_cells:
+    #   - every pixel (row, col) is a 2-cube (a unit square "face") with value image[row, col]
+    #   - every edge and vertex gets the smallest value of the pixels it touches
+    # So the sublevel set {x : f(x) <= a} is exactly the union of the closed pixel squares with
+    # intensity <= a. Each cell's value is <= the values of the cells it bounds, so every cell
+    # enters the filtration no earlier than its boundary.
+    height, width = image.shape
     raw_cells = []
-    filtration_lookup = {}
 
-    # 0-cubes: grid corner vertices
+    # 0-cubes: grid corner vertices on an (H + 1) x (W + 1) grid. Vertex (row, col) is the top-left
+    # corner of pixel (row, col), and touches the 4 pixels around it
     for row in range(height + 1):
         for col in range(width + 1):
             cell_id = ("vertex", row, col)
-            value = float(vertex_values[row, col])
+            adjacent_pixels = [(row - 1, col - 1), (row - 1, col), (row, col - 1), (row, col)]
+            value = lowest_adjacent_pixel_value(image, adjacent_pixels)
             raw_cells.append((value, 0, cell_id, []))
-            filtration_lookup[cell_id] = value
 
-    # 1-cubes: horizontal edges
+    # 1-cubes: horizontal edges. Edge_h (row, col) runs from vertex (row, col) to (row, col + 1)
+    # and separates the pixel above it, (row - 1, col), from the pixel below it, (row, col)
     for row in range(height + 1):
         for col in range(width):
             cell_id = ("edge_h", row, col)
             left_vertex = ("vertex", row, col)
             right_vertex = ("vertex", row, col + 1)
-            value = max(filtration_lookup[left_vertex], filtration_lookup[right_vertex])
+            value = lowest_adjacent_pixel_value(image, [(row - 1, col), (row, col)])
             raw_cells.append((value, 1, cell_id, [left_vertex, right_vertex]))
-            filtration_lookup[cell_id] = value
 
-    # 1-cubes: vertical edges
+    # 1-cubes: vertical edges. Edge_v (row, col) runs from vertex (row, col) to (row + 1, col)
+    # and separates the pixel to its left, (row, col - 1), from the pixel to its right, (row, col)
     for row in range(height):
         for col in range(width + 1):
             cell_id = ("edge_v", row, col)
             top_vertex = ("vertex", row, col)
             bottom_vertex = ("vertex", row + 1, col)
-            value = max(filtration_lookup[top_vertex], filtration_lookup[bottom_vertex])
+            value = lowest_adjacent_pixel_value(image, [(row, col - 1), (row, col)])
             raw_cells.append((value, 1, cell_id, [top_vertex, bottom_vertex]))
-            filtration_lookup[cell_id] = value
 
-    # 2-cubes: pixel squares bounded by 4 edges
+    # 2-cubes: pixel squares bounded by 4 edges. Their value is just the pixel intensity
     for row in range(height):
         for col in range(width):
             cell_id = ("face", row, col)
@@ -60,15 +83,14 @@ def build_cubical_filtration(image: np.ndarray) -> list[tuple[float, int, tuple[
                 ("edge_v", row, col),      # left
                 ("edge_v", row, col + 1),  # right
             ]
-            max_edge_value = max(filtration_lookup[edge] for edge in boundary_edges)
-            value = max(float(image[row, col]), max_edge_value)
+            value = float(image[row, col])
             raw_cells.append((value, 2, cell_id, boundary_edges))
-            filtration_lookup[cell_id] = value
 
-    # Sort by filtration value ascending, then dimension (0 -> 1 -> 2)
+    # Sort by filtration value ascending, then dimension (0 -> 1 -> 2) so that when values tie, a
+    # cell's boundary still comes before the cell itself
     raw_cells.sort(key=lambda cell: (cell[0], cell[1], cell[2]))
 
-    # Convert boundary cell IDs into sorted integer indices
+    # Convert boundary cell IDs into sorted integer indices (positions in the sorted filtration)
     index_lookup = {cell[2]: idx for idx, cell in enumerate(raw_cells)}
     sorted_cells = []
     for value, dimension, cell_id, boundary_ids in raw_cells:
@@ -78,29 +100,33 @@ def build_cubical_filtration(image: np.ndarray) -> list[tuple[float, int, tuple[
     return sorted_cells
 
 
-def compute_h1_persistence_pairs(
-    cells: list[tuple[float, int, tuple[str, int, int], tuple[int, ...]]]
-) -> list[tuple[float, float, list[tuple[str, int, int]]]]:
-    if not cells:
-        return []
+def compute_h1_persistence_pairs(cells: list[FiltrationCell]) -> list[H1Pair]:
+    # Standard Z_2 boundary matrix reduction. Each column is a cell's boundary, stored as the set of
+    # row indices with a 1 in them. Adding two columns over Z_2 is the symmetric difference (XOR) of
+    # the two sets.
+    if not cells: return []
 
+    # Maps a pivot ("lowest one", the largest row index in a reduced column) to the column that owns it
     lowest_row_to_column = {}
+
+    # The reduced boundary of every column processed so far (the R in R = D * V)
     reduced_boundaries = {}
+
+    # Which original columns were added together to make each reduced column (the column of V).
+    # For a face column this is a set of faces, a 2-chain, whose boundary is the reduced column
     column_origins = {}
-    killed_edges = set()
+
     pairs = []
 
-    max_height = max(cell[0] for cell in cells)
-
-    # Standard Z_2 boundary matrix reduction (XOR on index sets)
     for col_idx, (value, dimension, cell_id, boundary_indices) in enumerate(cells):
         current_boundary = set(boundary_indices)
         origin_columns = {col_idx}
 
+        # Keeps adding earlier columns with the same pivot until this column's pivot is new or the
+        # column is empty
         while current_boundary:
             lowest_row = max(current_boundary)
-            if lowest_row not in lowest_row_to_column:
-                break
+            if lowest_row not in lowest_row_to_column: break
 
             partner_col = lowest_row_to_column[lowest_row]
             current_boundary ^= reduced_boundaries[partner_col]
@@ -109,174 +135,105 @@ def compute_h1_persistence_pairs(
         reduced_boundaries[col_idx] = current_boundary
         column_origins[col_idx] = origin_columns
 
-        if current_boundary:
-            lowest_row = max(current_boundary)
-            lowest_row_to_column[lowest_row] = col_idx
+        # An empty reduced column means this cell creates a new class (a "birth"); there is nothing
+        # more to do until some later cell kills it
+        if not current_boundary: continue
 
-            birth_value, birth_dimension, _, _ = cells[lowest_row]
+        # Otherwise this cell kills the class that was born at the pivot cell
+        lowest_row = max(current_boundary)
+        lowest_row_to_column[lowest_row] = col_idx
+        birth_value, birth_dimension, _, _ = cells[lowest_row]
 
-            # A 2-cube (face) killing a 1-cube (edge) records a finite H1 loop
-            if birth_dimension == 1 and dimension == 2:
-                killed_edges.add(lowest_row)
+        # A 2-cube (face) killing a 1-cube (edge) closes off an H1 loop. (Edges killing vertices are
+        # H0 merges, which watershed_segmentation.py already handles.)
+        if not (birth_dimension == 1 and dimension == 2): continue
 
-                cycle_boundary = set()
-                for idx in origin_columns:
-                    for boundary_idx in cells[idx][3]:
-                        if boundary_idx in cycle_boundary:
-                            cycle_boundary.remove(boundary_idx)
-                        else:
-                            cycle_boundary.add(boundary_idx)
+        # The reduced column is a cycle of edges that represents the loop that just died
+        cycle_edges = [cells[idx][2] for idx in sorted(current_boundary)]
 
-                cycle_edges = [
-                    cells[idx][2]
-                    for idx in sorted(cycle_boundary)
-                    if cells[idx][1] == 1
-                ]
+        # The origin columns are the faces (pixels) whose combined boundary is exactly that cycle.
+        # The image grid is contractible (it has no 2D voids), so this 2-chain is the one and only
+        # region that the loop encloses. These are the pixels the loop "segments"
+        region_pixels = [
+            (cells[idx][2][1], cells[idx][2][2])
+            for idx in sorted(origin_columns)
+        ]
 
-                print(
-                    "H1 pair:",
-                    "birth =", birth_value,
-                    "death =", value,
-                    "persistence =", value - birth_value,
-                    "cycle edges =", len(cycle_edges),
-                )
-                pairs.append((float(birth_value), float(value), cycle_edges))
+        pairs.append((float(birth_value), float(value), cycle_edges, region_pixels))
 
-    # Any 1-cube never killed by a 2-cube persists until the end of filtration
-    for idx, (value, dimension, cell_id, _) in enumerate(cells):
-        if dimension == 1 and idx not in killed_edges and idx not in lowest_row_to_column.values():
-            pairs.append((float(value), float(max_height), [cell_id]))
-
+    # No "essential" (never-dying) H1 classes need handling: the full image grid is contractible, so
+    # by the end of the filtration every loop has been filled in by faces
     return pairs
 
 
 def label_regions_from_h1_pairs(
     shape: tuple[int, int],
-    pairs: list[tuple[float, float, list[tuple[str, int, int]]]],
-    minimum_persistence: float,
+    pairs: list[H1Pair],
+    min_persistence: float,
 ) -> np.ndarray:
-    height, width = shape
-    labels = np.zeros((height, width), dtype=np.int32)
+    # 0 means "not inside any persistent loop"
+    labels = np.zeros(shape, dtype=np.int32)
+
+    # Keeps only the loops that persist for at least min_persistence
+    persistent_pairs = [pair for pair in pairs if (pair[1] - pair[0]) >= min_persistence]
+
+    # Loops can be nested (a bright spot inside a bright region inside a dark ring). Painting the
+    # biggest regions first and the smallest last means an inner region overwrites the part of its
+    # outer region that it covers, so both stay visible
+    persistent_pairs.sort(key=lambda pair: len(pair[3]), reverse=True)
+
     current_label = 1
+    for birth, death, cycle_edges, region_pixels in persistent_pairs:
+        for row, col in region_pixels:
+            labels[row, col] = current_label
 
-    for birth, death, cycle_edges in pairs:
-        if (death - birth) < minimum_persistence:
-            continue
-
-        # Track horizontal and vertical edges that form this closed loop
-        horizontal_walls = np.zeros((height + 1, width), dtype=bool)
-        vertical_walls = np.zeros((height, width + 1), dtype=bool)
-
-        for edge_type, row, col in cycle_edges:
-            if edge_type == "edge_h":
-                horizontal_walls[row, col] = True
-            elif edge_type == "edge_v":
-                vertical_walls[row, col] = True
-
-        # Flood-fill from the outside of a 1-pixel padded grid to find enclosed pixels
-        padded_height, padded_width = height + 2, width + 2
-        visited_outside = np.zeros((padded_height, padded_width), dtype=bool)
-        stack = [(0, 0)]
-        visited_outside[0, 0] = True
-
-        while stack:
-            cur_r, cur_c = stack.pop()
-
-            # Check up, down, left, right neighbors and block crossing any loop wall
-            neighbors = [
-                (cur_r - 1, cur_c, cur_r > 0 and 1 <= cur_c <= width and horizontal_walls[cur_r - 1, cur_c - 1]),
-                (cur_r + 1, cur_c, cur_r <= height and 1 <= cur_c <= width and horizontal_walls[cur_r, cur_c - 1]),
-                (cur_r, cur_c - 1, cur_c > 0 and 1 <= cur_r <= height and vertical_walls[cur_r - 1, cur_c - 1]),
-                (cur_r, cur_c + 1, cur_c <= width and 1 <= cur_r <= height and vertical_walls[cur_r - 1, cur_c]),
-            ]
-
-            for next_r, next_c, is_blocked in neighbors:
-                if not (0 <= next_r < padded_height and 0 <= next_c < padded_width):
-                    continue
-                if visited_outside[next_r, next_c] or is_blocked:
-                    continue
-
-                visited_outside[next_r, next_c] = True
-                stack.append((next_r, next_c))
-
-        enclosed_mask = ~visited_outside[1 : height + 1, 1 : width + 1]
-
-        if np.any(enclosed_mask):
-            labels[enclosed_mask] = current_label
-            current_label += 1
+        current_label += 1
 
     return labels
 
-def segment_single_image_web(image, minimum_persistence):
-    print("Making grayscale")
-    gray = color.rgb2gray(image) if image.ndim == 3 else image.astype(np.float64)
-    gray = (gray - gray.min()) / (np.ptp(gray) + 1e-12)
 
-    print("Resizing")
-    width, height = gray.shape
-    print(width, height)
-    scale = 128 / width if width > height else 128 / height
-    new_size = (int(width * scale), int(height * scale))
-    gray = resize(gray, output_shape=new_size, order=1, mode="reflect", anti_aliasing=True, preserve_range=True).astype(np.float64)
-
-    print("Building cells")
+def segment_grayscale(
+    gray: np.ndarray,
+    min_persistence: float,
+    verbose: bool = False,
+) -> tuple[np.ndarray, list[H1Pair]]:
+    # The full H1 pipeline on an already prepared grayscale image. Returns both the region labels and
+    # the persistence pairs, so later code (diagrams, barcodes, verification) can reuse the pairs
+    if verbose: print("Building cubical filtration...")
     cells = build_cubical_filtration(gray)
-    print("Computing pairs")
+
+    if verbose: print("Finding H1 persistence pairs...")
     pairs = compute_h1_persistence_pairs(cells)
-    print("Making labels")
-    labels = label_regions_from_h1_pairs(gray.shape, pairs, minimum_persistence)
-    print("Creating new image")
-    unique_ids = np.unique(labels)
 
-    mapped = np.searchsorted(unique_ids, labels)
-    n_labels = max(len(unique_ids), 1)
+    if verbose: print("Labeling regions from persistent H1 loops...")
+    labels = label_regions_from_h1_pairs(gray.shape, pairs, min_persistence)
 
-    cmap = plt.get_cmap("tab20", n_labels)
-    colors = (cmap(np.linspace(0.0, 1.0, n_labels))[:, :3] * 255).astype(np.uint8)
+    if verbose: print("Done!")
+    return labels, pairs
 
-    rng = np.random.default_rng(seed=42)
-    perm = rng.permutation(n_labels)
-    colors = colors[perm]
 
-    rgb = colors[mapped]
+def segment_single_image_web(image: np.ndarray, min_persistence: float) -> np.ndarray:
+    # Used by the web previewer: takes a raw image array and returns a colored segmentation
+    gray = prepare_grayscale(image)
+    labels, _ = segment_grayscale(gray, min_persistence)
+    return colorize_labels(labels)
 
-    zero_as_black = False
-    if zero_as_black and 0 in unique_ids:
-        rgb[labels == 0] = (0, 0, 0)
 
-    return rgb
-
-def segment_single_image_h1(image_path: Path, minimum_persistence: float) -> np.ndarray:
+def segment_single_image_h1(image_path: Path, min_persistence: float) -> np.ndarray:
     print("Creating grayscale image...")
     gray = load_normalized_grayscale(image_path)
-    print("Building cubical filtration...")
-    cells = build_cubical_filtration(gray)
-    print("Finding H1 persistence pairs...")
-    pairs = compute_h1_persistence_pairs(cells)
-    print("Labeling regions from persistent H1 loops...")
-    segmented_image = label_regions_from_h1_pairs(gray.shape, pairs, minimum_persistence)
-    print("Done!")
+    segmented_image, _ = segment_grayscale(gray, min_persistence, verbose=True)
     return segmented_image
 
 
-def process_dataset_h1(input_directory: str, output_directory: str, minimum_persistence: float = 0.1) -> None:
-    out_path = Path(output_directory)
-    out_path.mkdir(parents=True, exist_ok=True)
-    extensions = {".png", ".jpg", ".jpeg", ".tif", ".tiff"}
-
-    for image_path in sorted(Path(input_directory).iterdir()):
-        if image_path.suffix.lower() not in extensions:
-            continue
-
-        segments = segment_single_image_h1(image_path, minimum_persistence=minimum_persistence)
-
-        raw_output_path = out_path / f"{image_path.stem}_h1_seg.png"
-        io.imsave(
-            raw_output_path,
-            segments.astype(np.uint16),
-            check_contrast=False,
-        )
-        save_viewable_segmentation(raw_output_path)
+def process_dataset_h1(input_dir: str, output_dir: str, min_persistence: float = 0.1) -> None:
+    process_dataset_with(
+        input_dir,
+        output_dir,
+        segment_function=segment_single_image_h1,
+        segment_parameter=min_persistence,
+        output_suffix="_h1_seg",
+    )
 
 
 if __name__ == "__main__":
