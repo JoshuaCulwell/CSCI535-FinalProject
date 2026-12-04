@@ -26,5 +26,6 @@ build/
 segmentation/output/
 
 # Downloaded datasets and their segmentation results (see segmentation/run_datasets.py)
-datasets/
+datasets/*
+!datasets/README.md
 results/
