@@ -7,7 +7,7 @@ Datasets (extracted under --data-root, default datasets/):
   dibco2017     DIBCO2017/Dataset/<n>.bmp                 GT: DIBCO2017/GT/<n>_gt.bmp
   weizmann1obj  Weizmann1obj/1obj/<name>/src_color/*.png  GT: Weizmann1obj/1obj/<name>/human_seg/*.png
 
-Runs per image (15), named like run_pipeline.py's files:
+Runs per image (17 with the default thresholds), named like run_pipeline.py's files:
   ws_c4, ws_c8                       watershed from every local minimum
   ws_c{4,8}_h<h> for each --thresholds  persistence-filtered watershed
   otsu_k<k> for each --otsu-classes     multi-Otsu class map
@@ -255,7 +255,7 @@ def run_dataset(name: str, args: argparse.Namespace, runs: list[Run]) -> None:
         append_rows(runs_path, RUNS_FIELDS, rows)
 
         counts = " ".join(f"{r['run_key']}={r['n_regions']}" for r in rows if r["run_key"] in
-                          ("ws_c4", "ws_c4_h0.05", "ws_c8_h0.05", "otsu_k2"))
+                          ("ws_c4", "ws_c4_h0.2", "ws_c8_h0.2", "otsu_k2"))
         print(f"  [{i}/{len(items)}] {item.image_id} ({width}x{height}) {seconds:.1f}s  {counts}")
 
 
@@ -265,7 +265,8 @@ def main() -> None:
     parser.add_argument("--datasets", nargs="+", choices=list(DATASETS), default=list(DATASETS))
     parser.add_argument("--data-root", type=Path, default=REPO_ROOT / "datasets")
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "results")
-    parser.add_argument("--thresholds", type=float, nargs="+", default=[0.01, 0.02, 0.05, 0.1, 0.2],
+    parser.add_argument("--thresholds", type=float, nargs="+",
+                        default=[0.1, 0.15, 0.2, 0.25, 0.3, 0.5],
                         help="persistence thresholds on the [0, 1] intensity scale")
     parser.add_argument("--otsu-classes", type=int, nargs="+", default=[2, 3, 4],
                         choices=range(2, MAX_OTSU_CLASSES + 1), metavar=f"2..{MAX_OTSU_CLASSES}")
