@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segmentation sample viewer</title>
+<style>
+:root {
+  --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #dddcd6;
+  --accent: #2f5fd0; --accent-ink: #ffffff; --chip: #ecebe6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615; --panel: #20201e; --ink: #ecebe6; --muted: #9a9a93; --line: #34342f;
+    --accent: #7aa2ff; --accent-ink: #10131a; --chip: #2b2b28;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--ink);
+  display: grid; grid-template-columns: 230px 1fr; min-height: 100vh;
+}
+button { font: inherit; color: inherit; }
+
+/* ---------- sidebar: image picker ---------- */
+aside {
+  border-right: 1px solid var(--line); padding: 14px 12px; overflow-y: auto;
+  max-height: 100vh; position: sticky; top: 0;
+}
+aside h1 { font-size: 15px; margin: 0 0 2px; }
+aside .hint { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
+aside h2 {
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); margin: 16px 0 6px;
+}
+.thumb {
+  display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: center;
+  width: 100%; padding: 5px; margin-bottom: 4px; text-align: left;
+  background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+}
+.thumb:hover { background: var(--chip); }
+.thumb.active { border-color: var(--accent); background: var(--panel); }
+.thumb img { width: 64px; height: 44px; object-fit: cover; border-radius: 4px; display: block; }
+.thumb span { font-size: 12px; overflow-wrap: anywhere; }
+
+/* ---------- main area ---------- */
+main { padding: 16px 20px 28px; min-width: 0; }
+.controls {
+  display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 14px; margin-bottom: 14px;
+}
+.group { display: flex; align-items: center; gap: 8px; }
+.group > label { color: var(--muted); font-size: 12px; }
+.seg { display: inline-flex; background: var(--chip); border-radius: 7px; padding: 2px; }
+.seg button {
+  border: 0; background: transparent; padding: 4px 10px; border-radius: 5px; cursor: pointer;
+}
+.seg button.on { background: var(--accent); color: var(--accent-ink); }
+.seg button:disabled, .group.disabled { opacity: .4; cursor: default; }
+input[type=range] { width: 150px; accent-color: var(--accent); }
+.value { min-width: 34px; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.panels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .panels { grid-template-columns: 1fr; } }
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px; min-width: 0;
+}
+.panel header {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-bottom: 8px; min-height: 30px;
+}
+.panel header .title { font-weight: 600; }
+.panel header .meta { color: var(--muted); font-size: 12px; text-align: right; }
+.stage { position: relative; line-height: 0; }
+.stage img { width: 100%; height: auto; display: block; border-radius: 4px; }
+.stage img.pixel { image-rendering: pixelated; }
+.stage img.over { position: absolute; inset: 0; }
+select {
+  font: inherit; color: inherit; background: var(--chip); border: 0;
+  border-radius: 6px; padding: 4px 8px;
+}
+
+/* ---------- strip of every output ---------- */
+.strip-title { margin: 20px 0 8px; font-weight: 600; }
+.strip-title small { color: var(--muted); font-weight: 400; }
+.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.cell {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px;
+  cursor: pointer; text-align: left;
+}
+.cell.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cell img { width: 100%; display: block; border-radius: 4px; }
+.cell .k { font-size: 12px; font-weight: 600; margin-top: 4px; }
+.cell .n { font-size: 11px; color: var(--muted); }
+kbd {
+  font: 11px ui-monospace, monospace; background: var(--chip); border-radius: 4px;
+  padding: 1px 4px; border: 1px solid var(--line);
+}
+.keys { color: var(--muted); font-size: 12px; margin-top: 18px; }
+.note {
+  background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: 8px; padding: 8px 12px; margin-bottom: 14px;
+}
+.note .why { margin: 0 0 4px; }
+.note .scores { margin: 0; color: var(--muted); font-size: 12px; }
+.note button.link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Segmentation samples</h1>
+  <p class="hint">Pick an image to compare it with all 17 saved segmentations.</p>
+  <div id="picker"></div>
+</aside>
+
+<main>
+  <div class="controls">
+    <div class="group">
+      <label>Method</label>
+      <div class="seg" id="method">
+        <button data-v="all">Watershed, all minima</button>
+        <button data-v="pers">Persistent watershed</button>
+        <button data-v="otsu">Multi-Otsu</button>
+      </div>
+    </div>
+    <div class="group" id="nbGroup">
+      <label>Neighbors</label>
+      <div class="seg" id="nb"><button data-v="4">4</button><button data-v="8">8</button></div>
+    </div>
+    <div class="group" id="hGroup">
+      <label for="h">Persistence h</label>
+      <input type="range" id="h" min="0" step="1">
+      <span class="value" id="hVal"></span>
+    </div>
+    <div class="group" id="kGroup">
+      <label>Otsu classes k</label>
+      <div class="seg" id="k"></div>
+    </div>
+    <div class="group">
+      <label for="overlay">Overlay on original</label>
+      <input type="range" id="overlay" min="0" max="100" value="0">
+      <span class="value" id="ovVal">off</span>
+    </div>
+  </div>
+
+  <div class="note" id="note"></div>
+
+  <div class="panels">
+    <section class="panel">
+      <header>
+        <select id="refSel" aria-label="Reference image"></select>
+        <span class="meta" id="refMeta"></span>
+      </header>
+      <div class="stage"><img id="refImg" alt="Reference image"></div>
+    </section>
+    <section class="panel">
+      <header>
+        <span class="title" id="segTitle"></span>
+        <span class="meta" id="segMeta"></span>
+      </header>
+      <div class="stage">
+        <img id="segBase" alt="">
+        <img id="segImg" class="pixel" alt="Segmentation output">
+      </div>
+    </section>
+  </div>
+
+  <div class="strip-title">All 17 outputs for this image <small>(click one to select it)</small></div>
+  <div class="strip" id="strip"></div>
+
+  <p class="keys">
+    Keys: <kbd>↑</kbd><kbd>↓</kbd> previous / next image ·
+    <kbd>←</kbd><kbd>→</kbd> change h or k ·
+    <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> method ·
+    <kbd>n</kbd> toggle 4/8 neighbors ·
+    <kbd>o</kbd> toggle overlay ·
+    <kbd>g</kbd> cycle reference (original / grayscale / ground truth)
+  </p>
+</main>
+
+<script>
+// Filled in by the generator: one entry per sample image, plus the parameter lists
+const DATA = {"thresholds":[0.1,0.15,0.2,0.25,0.3,0.5],"otsu_classes":[2,3,4],"run_keys":["ws_c4","ws_c4_h0.1","ws_c4_h0.15","ws_c4_h0.2","ws_c4_h0.25","ws_c4_h0.3","ws_c4_h0.5","ws_c8","ws_c8_h0.1","ws_c8_h0.15","ws_c8_h0.2","ws_c8_h0.25","ws_c8_h0.3","ws_c8_h0.5","otsu_k2","otsu_k3","otsu_k4"],"images":[{"dataset":"bsds300","id":"2092","dir":"bsds300/2092","width":481,"height":321,"gt":["gray_1106.png","gray_1107.png","gray_1109.png","gray_1115.png","gray_1123.png","gray_1127.png","color_1103.png","color_1105.png","color_1108.png","color_1113.png","color_1114.png","color_1119.png","color_1132.png"],"runs":{"ws_c4":{"n":12758,"s":0.036},"ws_c4_h0.1":{"n":556,"s":0.084},"ws_c4_h0.15":{"n":196,"s":0.083},"ws_c4_h0.2":{"n":85,"s":0.086},"ws_c4_h0.25":{"n":43,"s":0.082},"ws_c4_h0.3":{"n":21,"s":0.08},"ws_c4_h0.5":{"n":2,"s":0.081},"ws_c8":{"n":8461,"s":0.042},"ws_c8_h0.1":{"n":388,"s":0.093},"ws_c8_h0.15":{"n":144,"s":0.087},"ws_c8_h0.2":{"n":70,"s":0.087},"ws_c8_h0.25":{"n":33,"s":0.089},"ws_c8_h0.3":{"n":12,"s":0.088},"ws_c8_h0.5":{"n":2,"s":0.086},"otsu_k2":{"n":2,"s":0.004},"otsu_k3":{"n":3,"s":0.004},"otsu_k4":{"n":4,"s":0.041}},"note":"Mountains, forest, fence and field as horizontal bands. Watershed keeps each band as a clean region; Otsu's single threshold breaks the textured field and treeline into speckle.","best":{"metric":"Rand F-score vs. human segmentations","ws":"ws_c4_h0.3","ws_score":0.9437,"otsu":"otsu_k2","otsu_score":0.7662}},{"dataset":"bsds300","id":"97017","dir":"bsds300/97017","width":481,"height":321,"gt":["gray_1107.png","gray_1109.png","gray_1113.png","gray_1115.png","gray_1123.png","gray_1124.png","gray_1127.png","color_1102.png","color_1103.png","color_1105.png","color_1108.png","color_1117.png","color_1130.png"],"runs":{"ws_c4":{"n":12202,"s":0.035},"ws_c4_h0.1":{"n":511,"s":0.073},"ws_c4_h0.15":{"n":212,"s":0.075},"ws_c4_h0.2":{"n":116,"s":0.073},"ws_c4_h0.25":{"n":76,"s":0.073},"ws_c4_h0.3":{"n":51,"s":0.074},"ws_c4_h0.5":{"n":7,"s":0.073},"ws_c8":{"n":8349,"s":0.037},"ws_c8_h0.1":{"n":385,"s":0.082},"ws_c8_h0.15":{"n":170,"s":0.083},"ws_c8_h0.2":{"n":97,"s":0.08},"ws_c8_h0.25":{"n":62,"s":0.078},"ws_c8_h0.3":{"n":43,"s":0.08},"ws_c8_h0.5":{"n":7,"s":0.078},"otsu_k2":{"n":2,"s":0.003},"otsu_k3":{"n":3,"s":0.004},"otsu_k4":{"n":4,"s":0.039}},"note":"Barn and silos against sky and grass. Watershed separates most buildings; Otsu only splits dark from light.","best":{"metric":"Rand F-score vs. human segmentations","ws":"ws_c4_h0.25","ws_score":0.8438,"otsu":"otsu_k2","otsu_score":0.8055}},{"dataset":"bsds300","id":"178054","dir":"bsds300/178054","width":481,"height":321,"gt":["gray_1105.png","gray_1109.png","gray_1123.png","gray_1124.png","gray_1127.png","gray_1130.png","color_1107.png","color_1108.png","color_1115.png","color_1129.png","color_1132.png"],"runs":{"ws_c4":{"n":14625,"s":0.038},"ws_c4_h0.1":{"n":591,"s":0.072},"ws_c4_h0.15":{"n":188,"s":0.073},"ws_c4_h0.2":{"n":92,"s":0.072},"ws_c4_h0.25":{"n":44,"s":0.072},"ws_c4_h0.3":{"n":18,"s":0.07},"ws_c4_h0.5":{"n":3,"s":0.071},"ws_c8":{"n":8383,"s":0.039},"ws_c8_h0.1":{"n":226,"s":0.1},"ws_c8_h0.15":{"n":128,"s":0.08},"ws_c8_h0.2":{"n":70,"s":0.082},"ws_c8_h0.25":{"n":35,"s":0.081},"ws_c8_h0.3":{"n":13,"s":0.079},"ws_c8_h0.5":{"n":3,"s":0.08},"otsu_k2":{"n":2,"s":0.003},"otsu_k3":{"n":3,"s":0.004},"otsu_k4":{"n":4,"s":0.04}},"note":"Sky, distant dunes and rippled sand. Watershed gives three clean bands; Otsu turns every ripple into its own stripe.","best":{"metric":"Rand F-score vs. human segmentations","ws":"ws_c4_h0.5","ws_score":0.8816,"otsu":"otsu_k2","otsu_score":0.6507}},{"dataset":"bsds300","id":"300091","dir":"bsds300/300091","width":481,"height":321,"gt":["gray_1109.png","gray_1115.png","gray_1121.png","gray_1123.png","gray_1130.png","color_1105.png","color_1107.png","color_1108.png","color_1112.png","color_1126.png"],"runs":{"ws_c4":{"n":15590,"s":0.04},"ws_c4_h0.1":{"n":232,"s":0.083},"ws_c4_h0.15":{"n":86,"s":0.084},"ws_c4_h0.2":{"n":36,"s":0.079},"ws_c4_h0.25":{"n":19,"s":0.079},"ws_c4_h0.3":{"n":14,"s":0.079},"ws_c4_h0.5":{"n":3,"s":0.075},"ws_c8":{"n":9736,"s":0.041},"ws_c8_h0.1":{"n":140,"s":0.085},"ws_c8_h0.15":{"n":52,"s":0.086},"ws_c8_h0.2":{"n":25,"s":0.089},"ws_c8_h0.25":{"n":10,"s":0.091},"ws_c8_h0.3":{"n":7,"s":0.083},"ws_c8_h0.5":{"n":3,"s":0.074},"otsu_k2":{"n":2,"s":0.003},"otsu_k3":{"n":3,"s":0.004},"otsu_k4":{"n":4,"s":0.041}},"note":"Surfer in a wave. Watershed isolates the wave wall and the surfer; Otsu mixes foam and water.","best":{"metric":"Rand F-score vs. human segmentations","ws":"ws_c4_h0.25","ws_score":0.9017,"otsu":"otsu_k2","otsu_score":0.7987}},{"dataset":"dibco2017","id":"6","dir":"dibco2017/6","width":351,"height":292,"gt":["6_gt.png"],"runs":{"ws_c4":{"n":3277,"s":0.024},"ws_c4_h0.1":{"n":92,"s":0.057},"ws_c4_h0.15":{"n":64,"s":0.052},"ws_c4_h0.2":{"n":48,"s":0.048},"ws_c4_h0.25":{"n":39,"s":0.046},"ws_c4_h0.3":{"n":33,"s":0.045},"ws_c4_h0.5":{"n":16,"s":0.045},"ws_c8":{"n":2367,"s":0.025},"ws_c8_h0.1":{"n":84,"s":0.05},"ws_c8_h0.15":{"n":59,"s":0.049},"ws_c8_h0.2":{"n":42,"s":0.049},"ws_c8_h0.25":{"n":36,"s":0.049},"ws_c8_h0.3":{"n":30,"s":0.049},"ws_c8_h0.5":{"n":16,"s":0.052},"otsu_k2":{"n":2,"s":0.002},"otsu_k3":{"n":3,"s":0.002},"otsu_k4":{"n":4,"s":0.041}},"note":"Counter-example. Document binarization (ink vs. paper) is a thresholding task: Otsu nearly matches the ground truth while watershed only produces blobs of paper. Otsu beats watershed on all 20 DIBCO pages.","best":{"metric":"Rand F-score vs. ink strokes","ws":"ws_c8_h0.5","ws_score":0.2003,"otsu":"otsu_k2","otsu_score":0.9069}},{"dataset":"weizmann1obj","id":"estb_img_6461_","dir":"weizmann1obj/estb_img_6461_","width":300,"height":225,"gt":["estb_img_6461_16_.png","estb_img_6461_22.png","estb_img_6461__17.png"],"runs":{"ws_c4":{"n":4072,"s":0.014},"ws_c4_h0.1":{"n":366,"s":0.029},"ws_c4_h0.15":{"n":142,"s":0.029},"ws_c4_h0.2":{"n":45,"s":0.027},"ws_c4_h0.25":{"n":18,"s":0.026},"ws_c4_h0.3":{"n":8,"s":0.027},"ws_c4_h0.5":{"n":3,"s":0.026},"ws_c8":{"n":2461,"s":0.014},"ws_c8_h0.1":{"n":262,"s":0.03},"ws_c8_h0.15":{"n":85,"s":0.03},"ws_c8_h0.2":{"n":34,"s":0.029},"ws_c8_h0.25":{"n":13,"s":0.028},"ws_c8_h0.3":{"n":5,"s":0.028},"ws_c8_h0.5":{"n":3,"s":0.027},"otsu_k2":{"n":2,"s":0.001},"otsu_k3":{"n":3,"s":0.002},"otsu_k4":{"n":4,"s":0.037}},"note":"Empire State Building against sky. Watershed gives the building as one smooth region with no facade stripes, but Otsu still scores higher here: on a high-contrast object, one threshold is enough.","best":{"metric":"Best single-region IoU with the object","ws":"ws_c8_h0.5","ws_score":0.7434,"otsu":"otsu_k3","otsu_score":0.8581}},{"dataset":"weizmann1obj","id":"hot_air_balloons_05","dir":"weizmann1obj/hot_air_balloons_05","width":300,"height":420,"gt":["hot_air_balloons_05_1.png","hot_air_balloons_05_17.png","hot_air_balloons_05_19.png"],"runs":{"ws_c4":{"n":3844,"s":0.025},"ws_c4_h0.1":{"n":203,"s":0.049},"ws_c4_h0.15":{"n":80,"s":0.049},"ws_c4_h0.2":{"n":37,"s":0.049},"ws_c4_h0.25":{"n":21,"s":0.049},"ws_c4_h0.3":{"n":15,"s":0.049},"ws_c4_h0.5":{"n":4,"s":0.049},"ws_c8":{"n":2822,"s":0.024},"ws_c8_h0.1":{"n":150,"s":0.053},"ws_c8_h0.15":{"n":67,"s":0.053},"ws_c8_h0.2":{"n":32,"s":0.054},"ws_c8_h0.25":{"n":16,"s":0.052},"ws_c8_h0.3":{"n":14,"s":0.052},"ws_c8_h0.5":{"n":4,"s":0.06},"otsu_k2":{"n":2,"s":0.002},"otsu_k3":{"n":3,"s":0.003},"otsu_k4":{"n":4,"s":0.039}},"note":"Balloon against sky. Watershed finds the balloon as one region. Otsu does about as well here; both work on high-contrast objects.","best":{"metric":"Best single-region IoU with the object","ws":"ws_c4_h0.2","ws_score":0.8349,"otsu":"otsu_k2","otsu_score":0.8851}},{"dataset":"weizmann1obj","id":"london_zoo3","dir":"weizmann1obj/london_zoo3","width":300,"height":400,"gt":["london_zoo3_26.png","london_zoo3_27.png","london_zoo3_35.png"],"runs":{"ws_c4":{"n":6967,"s":0.029},"ws_c4_h0.1":{"n":1628,"s":0.057},"ws_c4_h0.15":{"n":1007,"s":0.055},"ws_c4_h0.2":{"n":689,"s":0.055},"ws_c4_h0.25":{"n":454,"s":0.053},"ws_c4_h0.3":{"n":307,"s":0.053},"ws_c4_h0.5":{"n":27,"s":0.053},"ws_c8":{"n":4682,"s":0.028},"ws_c8_h0.1":{"n":1352,"s":0.058},"ws_c8_h0.15":{"n":859,"s":0.058},"ws_c8_h0.2":{"n":585,"s":0.058},"ws_c8_h0.25":{"n":397,"s":0.059},"ws_c8_h0.3":{"n":256,"s":0.058},"ws_c8_h0.5":{"n":17,"s":0.054},"otsu_k2":{"n":2,"s":0.002},"otsu_k3":{"n":3,"s":0.003},"otsu_k4":{"n":4,"s":0.039}},"note":"Meerkat on gravel. The gravel texture defeats Otsu entirely, but one watershed region covers the meerkat. Turn on the overlay to see it.","best":{"metric":"Best single-region IoU with the object","ws":"ws_c4_h0.3","ws_score":0.8546,"otsu":"otsu_k3","otsu_score":0.7041}}]};
+
+const NAMES = { bsds300: "BSDS300", dibco2017: "DIBCO 2017", weizmann1obj: "Weizmann 1obj" };
+const S = { img: 0, method: "pers", nb: 4, h: 2, k: 0, overlay: 0, ref: "original" };
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+
+function runKey(st = S) {
+  if (st.method === "otsu") return `otsu_k${DATA.otsu_classes[st.k]}`;
+  if (st.method === "all") return `ws_c${st.nb}`;
+  return `ws_c${st.nb}_h${DATA.thresholds[st.h]}`;
+}
+function describe(key) {
+  if (key.startsWith("otsu")) return `Multi-Otsu, k = ${key.slice(6)}`;
+  const [, c, h] = key.match(/^ws_c(\d)(?:_h(.+))?$/);
+  return h ? `Persistent watershed, ${c} neighbors, h = ${h}` : `Watershed from all minima, ${c} neighbors`;
+}
+const unitFor = (key, n) => (key.startsWith("otsu") ? "class" : "region") + (n === 1 ? "" : key.startsWith("otsu") ? "es" : "s");
+const item = () => DATA.images[S.img];
+const path = f => `${item().dir}/${f}`;
+
+// ---------- build static pieces ----------
+function buildPicker() {
+  const box = $("picker");
+  let last = null;
+  DATA.images.forEach((im, i) => {
+    if (im.dataset !== last) {
+      const h = document.createElement("h2"); h.textContent = NAMES[im.dataset] || im.dataset;
+      box.appendChild(h); last = im.dataset;
+    }
+    const b = document.createElement("button");
+    b.className = "thumb"; b.dataset.i = i;
+    b.innerHTML = `<img src="${im.dir}/original.png" alt=""><span>${im.id}<br><small>${im.width}×${im.height}</small></span>`;
+    b.onclick = () => { S.img = i; render(true); };
+    box.appendChild(b);
+  });
+}
+function buildControls() {
+  $("h").max = DATA.thresholds.length - 1;
+  $("k").innerHTML = DATA.otsu_classes.map((k, i) => `<button data-v="${i}">${k}</button>`).join("");
+  for (const [id, field, num] of [["method", "method", false], ["nb", "nb", true], ["k", "k", true]]) {
+    $(id).addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      S[field] = num ? Number(b.dataset.v) : b.dataset.v;
+      render();
+    });
+  }
+  $("h").oninput = e => { S.h = Number(e.target.value); render(); };
+  $("overlay").oninput = e => { S.overlay = Number(e.target.value); render(); };
+  $("refSel").onchange = e => { S.ref = e.target.value; renderRef(); };
+}
+
+// ---------- rendering ----------
+function renderRef() {
+  const im = item();
+  const sel = $("refSel");
+  const opts = [["original", "Original"], ["gray", "Grayscale input (what the methods see)"]]
+    .concat(im.gt.map(f => [f, `Ground truth: ${f.replace(/\.png$/, "")}`]));
+  if (!opts.some(o => o[0] === S.ref)) S.ref = "original";
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  sel.value = S.ref;
+  const file = S.ref === "original" ? "original.png" : S.ref === "gray" ? "input_gray.png" : `ground_truth/${S.ref}`;
+  $("refImg").src = path(file);
+  $("refImg").className = S.ref.startsWith("original") || S.ref === "gray" ? "" : "pixel";
+  $("refMeta").textContent = `${NAMES[im.dataset]} · ${im.id} · ${im.gt.length} ground-truth file${im.gt.length === 1 ? "" : "s"}`;
+}
+
+function renderSeg() {
+  const im = item(), key = runKey(), run = im.runs[key];
+  const over = S.overlay > 0;
+  $("segBase").src = path("original.png");
+  $("segBase").style.display = over ? "block" : "none";
+  $("segImg").classList.toggle("over", over);
+  $("segImg").style.opacity = over ? S.overlay / 100 : 1;
+  $("segImg").src = path(`outputs/${key}.png`);
+  $("segTitle").textContent = describe(key);
+  $("segMeta").textContent = run ? `${fmt(run.n)} ${unitFor(key, run.n)} · ${run.s.toFixed(2)} s` : "";
+}
+
+function renderNote() {
+  const im = item(), b = im.best;
+  $("note").innerHTML = `<p class="why">${im.note}</p>
+    <p class="scores">${b.metric}: best persistent watershed
+      <button class="link" data-key="${b.ws}">${b.ws}</button> = <b>${b.ws_score.toFixed(2)}</b>,
+      best Otsu <button class="link" data-key="${b.otsu}">${b.otsu}</button> = <b>${b.otsu_score.toFixed(2)}</b>
+      (1 is a perfect match). Click a run name to show it.</p>`;
+}
+
+function renderStrip() {
+  const im = item(), cur = runKey();
+  $("strip").innerHTML = DATA.run_keys.map(key => {
+    const r = im.runs[key];
+    const label = `${fmt(r.n)} ${unitFor(key, r.n)}`;
+    return `<button class="cell${key === cur ? " active" : ""}" data-key="${key}">
+      <img loading="lazy" src="${path(`outputs/${key}.png`)}" alt="${key}">
+      <div class="k">${key}</div><div class="n">${label}</div></button>`;
+  }).join("");
+}
+
+function syncControls() {
+  const setOn = (id, v) => $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === String(v)));
+  setOn("method", S.method); setOn("nb", S.nb); setOn("k", S.k);
+  const otsu = S.method === "otsu", pers = S.method === "pers";
+  $("nbGroup").classList.toggle("disabled", otsu);
+  $("nb").querySelectorAll("button").forEach(b => b.disabled = otsu);
+  $("hGroup").classList.toggle("disabled", !pers); $("h").disabled = !pers;
+  $("kGroup").classList.toggle("disabled", !otsu);
+  $("k").querySelectorAll("button").forEach(b => b.disabled = !otsu);
+  $("h").value = S.h; $("hVal").textContent = DATA.thresholds[S.h];
+  $("overlay").value = S.overlay;
+  $("ovVal").textContent = S.overlay ? `${S.overlay}%` : "off";
+  document.querySelectorAll(".thumb").forEach(t => t.classList.toggle("active", Number(t.dataset.i) === S.img));
+}
+
+function render(imageChanged = false) {
+  syncControls();
+  if (imageChanged) { renderRef(); renderNote(); }
+  renderSeg();
+  renderStrip();
+}
+
+// Clicking a cell in the strip selects that run
+function selectKey(e) {
+  const b = e.target.closest("[data-key]"); if (!b) return;
+  const key = b.dataset.key;
+  if (key.startsWith("otsu")) { S.method = "otsu"; S.k = DATA.otsu_classes.indexOf(Number(key.slice(6))); }
+  else {
+    const [, c, h] = key.match(/^ws_c(\d)(?:_h(.+))?$/);
+    S.nb = Number(c);
+    if (h) { S.method = "pers"; S.h = DATA.thresholds.indexOf(Number(h)); } else S.method = "all";
+  }
+  render();
+}
+$("strip").addEventListener("click", selectKey);
+$("note").addEventListener("click", selectKey);
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const n = DATA.images.length;
+  const step = d => {
+    if (S.method === "pers") S.h = Math.min(Math.max(S.h + d, 0), DATA.thresholds.length - 1);
+    else if (S.method === "otsu") S.k = Math.min(Math.max(S.k + d, 0), DATA.otsu_classes.length - 1);
+  };
+  switch (e.key) {
+    case "ArrowDown": S.img = (S.img + 1) % n; render(true); break;
+    case "ArrowUp": S.img = (S.img - 1 + n) % n; render(true); break;
+    case "ArrowRight": step(1); render(); break;
+    case "ArrowLeft": step(-1); render(); break;
+    case "1": S.method = "all"; render(); break;
+    case "2": S.method = "pers"; render(); break;
+    case "3": S.method = "otsu"; render(); break;
+    case "n": if (S.method !== "otsu") { S.nb = S.nb === 4 ? 8 : 4; render(); } break;
+    case "o": S.overlay = S.overlay ? 0 : 50; render(); break;
+    case "g": {
+      const opts = [...$("refSel").options].map(o => o.value);
+      S.ref = opts[(opts.indexOf(S.ref) + 1) % opts.length]; renderRef(); break;
+    }
+    default: return;
+  }
+  e.preventDefault();
+});
+
+buildPicker();
+buildControls();
+render(true);
+selectKey({ target: $("note").querySelector("[data-key]") });
+</script>
+</body>
+</html>
