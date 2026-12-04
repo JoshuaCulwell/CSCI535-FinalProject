@@ -24,3 +24,7 @@ build/
 
 # Segmentation pipeline previews (regenerate with segmentation/run_pipeline.py)
 segmentation/output/
+
+# Downloaded datasets and their segmentation results (see segmentation/run_datasets.py)
+datasets/
+results/
