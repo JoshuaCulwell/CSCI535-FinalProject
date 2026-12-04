@@ -21,3 +21,6 @@ build/
 *.blg
 *.bcf
 *.run.xml
+
+# Segmentation pipeline previews (regenerate with segmentation/run_pipeline.py)
+segmentation/output/
