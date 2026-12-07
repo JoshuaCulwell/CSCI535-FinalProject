@@ -557,30 +557,26 @@ segment the image.
     \end{itemize}
 \end{frame}
 
-\begin{frame}[t]{Using Persistence to Simplify Our Segmentation}
+\begin{frame}[t]{Building the Persistence Barcode}
     \noindent
     \begin{minipage}[t]{0.42\textwidth}
         \vspace{0pt}
         \begin{itemize}
-            \item<1-> Each bar starts when a basin forms and ends at
-            the intensity where it would merge into an older basin.
+            \item Each bar starts when a basin forms
+            and ends at the intensity where it
+            would merge into an older basin.
+            \item The shortest bar runs from 32.33
+            to 33.33. Its persistence is
+            33.33 − 32.33 = 1.00.
             
-            \item<2-> The shortest visible bar runs from \(32.33\) to \(33.33\).
-            Its persistence is \(33.33-32.33=1.00\).
-            
-            \item<3-> Start with the least persistent basins and remove
-            the boundaries that separate them from the basins
-            they would merge into.
+            \item In this case, a good cutoff is 10 for persistence filtering.
         \end{itemize}
     \end{minipage}\hfill%
     \begin{minipage}[t]{0.55\textwidth}
         \vspace{0pt}
         \centering
-        \includegraphics[height=0.40\textheight]
-        {figs/ridge-0-to-100-watershed.png}\par
-        \smallskip
-        \includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]
-        {figs/watershed-0-to-100-barcode.png}
+        \animategraphics[autoplay,poster=first,height=0.76\textheight]
+        {5}{figs/watershed-persistence-full-frames/merge-}{00}{74}
     \end{minipage}
 \end{frame}
 \begin{frame}[c]{Watershed Before and After Persistence Filtering}
