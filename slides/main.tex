@@ -30,6 +30,8 @@
 }
 \usepackage{animate}
 \usepackage{tikz} 
+\usepackage{array}
+\setbeamertemplate{bibliography item}[text]
 \definecolor{componentpurple}{RGB}{95,55,255}
 
 \begin{document}
@@ -567,7 +569,7 @@ segment the image.
             would merge into an older basin.
             \item The shortest bar runs from 32.33
             to 33.33. Its persistence is
-            33.33 − 32.33 = 1.00.
+            \(33.33 - 32.33 = 1.00\).
             
             \item In this case, a good cutoff is 10 for persistence filtering.
         \end{itemize}
@@ -575,8 +577,13 @@ segment the image.
     \begin{minipage}[t]{0.55\textwidth}
         \vspace{0pt}
         \centering
-        \animategraphics[autoplay,poster=first,height=0.76\textheight]
-        {5}{figs/watershed-persistence-full-frames/merge-}{00}{74}
+        % Frames are not in git yet; show the static barcode until they are
+        \IfFileExists{figs/watershed-persistence-full-frames/merge-00.png}{%
+            \animategraphics[autoplay,poster=first,height=0.76\textheight]
+            {5}{figs/watershed-persistence-full-frames/merge-}{00}{74}%
+        }{%
+            \includegraphics[height=0.76\textheight]{figs/watershed-0-to-100-barcode.png}%
+        }
     \end{minipage}
 \end{frame}
 \begin{frame}[c]{Watershed Before and After Persistence Filtering}
@@ -633,13 +640,256 @@ segment the image.
     \end{itemize}
 \end{frame}
 
-\section{Comparing/Contrasting Algorithms.}
+\section{Comparing/Contrasting Algorithms}
 \begin{frame}[plain,c]
     \sectionpage
 \end{frame}
 
-\section{Results.}
+\begin{frame}[t]{Why Not Score Otsu Against Watershed?}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.48\textwidth}
+            \textbf{Otsu}
+            \begin{itemize}
+                \item Groups pixels by brightness only.
+                \item One class can be scattered across the image.
+                \item A fixed number of classes (2--5).
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \uncover<2->{%
+                \textbf{Watershed}
+                \begin{itemize}
+                    \item Groups pixels by which minimum they drain to.
+                    \item Every region is connected.
+                    \item Tens to thousands of regions, set by persistence.
+                \end{itemize}
+            }
+        \end{column}
+    \end{columns}
+
+    \bigskip
+    \uncover<3->{%
+        \begin{block}{Different outputs, different questions}
+            Any shared score grades one method on the other's terms.
+            So we compare watershed against itself: connectivity
+            and persistence threshold.
+        \end{block}
+    }
+\end{frame}
+
+\begin{frame}[plain,c]
+    \begin{center}
+        \begin{minipage}{0.8\textwidth}
+            \Large
+            ``Given an image, the segmentation problem looks to identify
+            regions of interest from these values\ldots\ The general
+            problem is hopelessly ill-defined but of major importance.''
+            \par\bigskip
+            \normalsize\raggedleft
+            --- Edelsbrunner \& Harer, \emph{Computational Topology:
+            An Introduction}
+        \end{minipage}
+    \end{center}
+\end{frame}
+
+\begin{frame}[t]{4- vs.\ 8-Connectivity}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.40\textwidth}
+            \small
+            \begin{itemize}
+                \item A pixel's neighbors decide what is adjacent in the
+                complex: minima, saddles, and where basins meet.
+                \item<2-> 8-connectivity links diagonals, so fewer minima
+                and fewer regions.
+            \end{itemize}
+            \smallskip
+            \centering
+            \begin{tikzpicture}[scale=0.36]
+                \foreach \x in {0,1,2} \foreach \y in {0,1,2}
+                    \draw[gray!60] (\x,\y) rectangle ++(1,1);
+                \fill[blue!60] (1,2) rectangle ++(1,1);
+                \fill[blue!60] (0,1) rectangle ++(1,1);
+                \fill[blue!60] (2,1) rectangle ++(1,1);
+                \fill[blue!60] (1,0) rectangle ++(1,1);
+                \fill[black] (1,1) rectangle ++(1,1);
+                \node at (1.5,-0.6) {\scriptsize 4 neighbors};
+            \end{tikzpicture}\quad
+            \begin{tikzpicture}[scale=0.36]
+                \foreach \x in {0,1,2} \foreach \y in {0,1,2}
+                    \fill[orange!80] (\x,\y) rectangle ++(1,1);
+                \foreach \x in {0,1,2} \foreach \y in {0,1,2}
+                    \draw[gray!60] (\x,\y) rectangle ++(1,1);
+                \fill[black] (1,1) rectangle ++(1,1);
+                \node at (1.5,-0.6) {\scriptsize 8 neighbors};
+            \end{tikzpicture}
+        \end{column}
+        \begin{column}{0.57\textwidth}
+            \centering
+            \uncover<2->{%
+                \includegraphics[height=0.3\textheight]{figs/eval/conn_c4.png}\par
+                {\scriptsize 4-connectivity: 196 regions}\par\smallskip
+                \includegraphics[height=0.3\textheight]{figs/eval/conn_c8.png}\par
+                {\scriptsize 8-connectivity: 144 regions
+                \quad(BSDS300 image 2092, \(h=0.15\))}\par
+            }
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\section{Results}
 \begin{frame}[plain,c]
     \sectionpage
+\end{frame}
+
+\begin{frame}[t]{Three Datasets}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.13\textwidth}*{3}{>{\raggedright\arraybackslash}p{0.27\textwidth}}@{}}
+        & \textbf{BSDS300} \cite{martin2001database} & \textbf{Weizmann 1-object} \cite{alpert2007segmentation} & \textbf{DIBCO 2017} \cite{pratikakis2017dibco} \\
+        \hline
+        \textbf{Purpose}
+            & Segment natural photos (300 images)
+            & Separate one object from its background (100 images)
+            & Binarize historical documents: ink vs.\ paper (20 pages) \\ \pause
+        \textbf{Originally scored by}
+            & Boundary precision/recall against human outlines
+            & F-measure of the single best-matching segment
+            & F-measure, PSNR, distortion of the ink/paper map \\ \pause
+        \textbf{Ground truth}
+            & 5--7 people each segment the whole scene
+            & 3 people each mark the object
+            & One hand-made ink/paper map per page \\ \pause
+        \textbf{Why we use it}
+            & Varied, cluttered scenes: a general test
+            & Simple figure/ground: does one basin capture the object?
+            & Dark ink on light paper forms natural basins
+    \end{tabular}
+\end{frame}
+
+\begin{frame}[t]{One Example from Each Dataset}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.31\textwidth}
+            \centering
+            \textbf{BSDS300}\par\smallskip
+            \includegraphics[width=\linewidth,height=0.3\textheight,keepaspectratio]
+                {figs/eval/bsds300_original.png}\par\smallskip
+            \uncover<2->{%
+                \includegraphics[width=\linewidth,height=0.3\textheight,keepaspectratio]
+                    {figs/eval/bsds300_truth.png}\par
+                {\tiny Boundaries from 6 people (darker = more agree)\par}
+            }
+        \end{column}
+        \begin{column}{0.31\textwidth}
+            \centering
+            \textbf{Weizmann 1-object}\par\smallskip
+            \includegraphics[width=\linewidth,height=0.3\textheight,keepaspectratio]
+                {figs/eval/weizmann1obj_original.png}\par\smallskip
+            \uncover<2->{%
+                \includegraphics[width=\linewidth,height=0.3\textheight,keepaspectratio]
+                    {figs/eval/weizmann1obj_truth.png}\par
+                {\tiny Object from 3 people (white = all agree)\par}
+            }
+        \end{column}
+        \begin{column}{0.31\textwidth}
+            \centering
+            \textbf{DIBCO 2017}\par\smallskip
+            \includegraphics[width=\linewidth,height=0.3\textheight,keepaspectratio]
+                {figs/eval/dibco2017_original.png}\par\smallskip
+            \uncover<2->{%
+                \includegraphics[width=\linewidth,height=0.3\textheight,keepaspectratio]
+                    {figs/eval/dibco2017_truth.png}\par
+                {\tiny Ink (black) vs.\ paper (white)\par}
+            }
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Scoring Watershed: Segmentation Covering}
+    For each region \(R\) a person drew, find our region \(S\) that
+    overlaps it best:
+    \[
+    O(R,S)=\frac{|R\cap S|}{|R\cup S|}
+    \qquad
+    \text{Covering}=\frac{1}{N}\sum_{R}|R|\,\max_{S} O(R,S)
+    \]
+    \vspace{-0.5em}
+    \begin{itemize}
+        \item<2-> Big regions count more and \(100\%\) is a perfect match.
+        \item<3-> Penalizes both too many regions and too few.
+        \item<4-> One baseline is to score the whole image as one region.
+    \end{itemize}
+
+    \uncover<5->{%
+        \smallskip
+        What counts as a region \(R\)?
+        BSDS300: every human region.
+        Weizmann: the object only.
+        DIBCO: each ink blob, ink pixels only.
+    }
+
+    \vfill
+    {\tiny Arbel\'aez, Maire, Fowlkes \& Malik, \emph{Contour Detection and
+    Hierarchical Image Segmentation}, PAMI 2011.\par}
+\end{frame}
+
+\begin{frame}[c]{Covering Scores One Region}
+    \centering
+    \includegraphics[width=\textwidth]{figs/eval/covering_explainer.png}\par
+    \medskip
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.32\textwidth}\centering
+            \uncover<1->{\small \(h\) too low: shattered\par}
+        \end{column}
+        \begin{column}{0.32\textwidth}\centering
+            \uncover<2->{\small \(h\) about right\par}
+        \end{column}
+        \begin{column}{0.32\textwidth}\centering
+            \uncover<3->{\small \(h\) too high: merged\par}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% #1 dataset name, #2 figure prefix, #3 image caption, #4 best-output caption,
+% #5 line revealed with the dataset average
+\newcommand{\resultframe}[5]{%
+\begin{frame}[t]{Results: #1}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.30\textwidth}
+            \centering
+            \includegraphics[width=\linewidth,height=0.34\textheight,keepaspectratio]
+                {figs/eval/#2_original.png}\par
+            {\tiny #3\par}\smallskip
+            \includegraphics[width=\linewidth,height=0.34\textheight,keepaspectratio]
+                {figs/eval/#2_best.png}\par
+            {\tiny #4\par}
+        \end{column}
+        \begin{column}{0.67\textwidth}
+            \centering
+            \only<1>{\includegraphics[height=0.72\textheight]{figs/eval/#2_chart.png}}%
+            \only<2->{\includegraphics[height=0.72\textheight]{figs/eval/#2_chart_avg.png}}\par
+            \uncover<2->{\small #5\par}
+        \end{column}
+    \end{columns}
+\end{frame}}
+
+\resultframe{BSDS300}{bsds300}
+    {Image 2092}
+    {Best: 8-conn., \(h=0.3\), 12 regions, \textbf{83\%}}
+    {Dataset best: 8-conn., \(h=0.3\), avg.\ 54 regions, \textbf{35\%}\\ One region: \textbf{33\%}}
+
+\resultframe{Weizmann 1-object}{weizmann1obj}
+    {Image london\_zoo3}
+    {Best: 4-conn., \(h=0.3\), 307 regions, \textbf{84\%}}
+    {Dataset best: 8-conn., \(h=0.5\), avg.\ 4 regions, \textbf{29\%}\\ One region: \textbf{27\%}}
+
+\resultframe{DIBCO 2017}{dibco2017}
+    {Page 6}
+    {Best: 8-conn., \(h=0.3\), 30 regions, \textbf{81\%}}
+    {Dataset best: 8-conn., \(h=0.3\), avg.\ 402 regions, \textbf{83\%}\\ One region: \textbf{2\%}}
+
+\begin{frame}[t]{References}
+    \scriptsize
+    \bibliographystyle{plain}
+    \bibliography{references}
 \end{frame}
 \end{document}

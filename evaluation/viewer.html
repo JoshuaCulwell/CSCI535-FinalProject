@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watershed Viewer</title>
+<style>
+:root {
+  --bg: #f6f6f4; --panel: #ffffff; --ink: #191919; --muted: #666666; --line: #dddcd6;
+  --grid: #ececea; --chip: #ecebe6; --accent: #2f5fd0;
+  --c4: #257de0; --c8: #f47230; --base: #8a8a85;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615; --panel: #20201e; --ink: #efefef; --muted: #9c9c9c; --line: #34342f;
+    --grid: #2c2c29; --chip: #2b2b28; --accent: #7aa2ff;
+    --c4: #338ced; --c8: #e76624; --base: #8a8a85;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--ink);
+  display: grid; grid-template-columns: 330px 1fr; min-height: 100vh;
+}
+button, input, select { font: inherit; color: inherit; }
+
+/* ---------- sidebar ---------- */
+aside {
+  border-right: 1px solid var(--line); padding: 12px; position: sticky; top: 0;
+  height: 100vh; display: flex; flex-direction: column; gap: 8px;
+}
+aside h1 { font-size: 15px; margin: 0; }
+.tabs { display: flex; gap: 4px; }
+.tabs button {
+  flex: 1; padding: 5px 4px; border: 1px solid var(--line); border-radius: 6px;
+  background: transparent; cursor: pointer; font-size: 12px;
+}
+.tabs button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+#browser { overflow-y: auto; flex: 1; margin: 0 -6px; padding: 0 6px 12px; }
+.section-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 12px 0 6px;
+}
+.section-head select {
+  font-size: 12px; text-transform: none; letter-spacing: 0; padding: 2px 4px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+}
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.grid.big { grid-template-columns: repeat(2, 1fr); }
+.thumb {
+  position: relative; padding: 0; border: 2px solid transparent; border-radius: 7px;
+  background: var(--chip); cursor: pointer; overflow: hidden; aspect-ratio: 4 / 3;
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb:hover { border-color: var(--line); }
+.thumb.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.thumb .badge {
+  position: absolute; right: 3px; bottom: 3px; font-size: 10px; line-height: 1; padding: 3px 4px;
+  border-radius: 4px; background: rgba(0,0,0,.66); color: #fff; font-variant-numeric: tabular-nums;
+}
+.star { color: var(--c8); }
+.nav { display: flex; gap: 6px; align-items: center; }
+.nav button {
+  padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer;
+}
+.nav button:hover { border-color: var(--muted); }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+
+/* ---------- main ---------- */
+main { padding: 16px 20px 40px; min-width: 0; }
+header h2 { margin: 0; font-size: 18px; }
+header p { margin: 2px 0 12px; color: var(--muted); }
+.controls {
+  display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+  position: sticky; top: 0; z-index: 5;
+}
+.controls label { display: flex; align-items: center; gap: 6px; }
+#h { width: 260px; }
+#hNum { width: 70px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.hint { color: var(--muted); font-size: 12px; }
+
+.panels {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 14px;
+}
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+figure .frame { position: relative; }
+figure img { width: 100%; height: auto; display: block; border-radius: 4px; }
+figure .frame img.overlay { position: absolute; inset: 0; image-rendering: pixelated; }
+figcaption { margin-top: 6px; font-size: 13px; }
+figcaption b { font-weight: 600; }
+figcaption .stat { color: var(--muted); }
+.busy { opacity: .45; transition: opacity .15s; }
+[hidden] { display: none !important; }
+
+/* ---------- chart ---------- */
+.chartbox {
+  margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+}
+.chartbox h3 { margin: 0 0 2px; font-size: 15px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; margin: 6px 0 4px; color: var(--ink); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { overflow: visible; }
+#chart { width: 100%; height: auto; display: block; cursor: crosshair; }
+#chart text { fill: var(--muted); font-size: 11px; }
+#chart .axis { stroke: var(--muted); }
+#chart .gridline { stroke: var(--grid); }
+#tip {
+  position: fixed; pointer-events: none; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); z-index: 20;
+}
+#tip table { border-collapse: collapse; }
+#tip td { padding: 1px 6px 1px 0; }
+#tip td.v { text-align: right; font-variant-numeric: tabular-nums; }
+#summary { margin: 8px 0 0; line-height: 1.7; color: var(--muted); font-size: 13px; }
+#summary b { color: var(--ink); }
+.note { margin-top: 10px; font-size: 12px; color: var(--muted); max-width: 900px; }
+
+@media (max-width: 800px) {
+  body { grid-template-columns: 1fr; }
+  aside { position: static; height: auto; max-height: 50vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  #h { width: 160px; }
+}
+</style>
+</head>
+<body>
+
+<aside>
+  <h1>Watershed viewer</h1>
+  <div class="tabs" id="tabs"></div>
+  <div id="browser">
+    <div id="samplesBlock">
+      <div class="section-head"><span><span class="star">★</span> Presentation samples</span></div>
+      <div class="grid big" id="samplesGrid"></div>
+    </div>
+    <div class="section-head">
+      <span id="allHead">All images</span>
+      <select id="sort" title="Order of the images">
+        <option value="desc">best covering first</option>
+        <option value="asc">worst covering first</option>
+        <option value="id">dataset order</option>
+      </select>
+    </div>
+    <div class="grid" id="allGrid"></div>
+  </div>
+</aside>
+
+<main>
+  <header>
+    <div>
+      <h2 id="title">Loading…</h2>
+      <p id="subtitle"></p>
+    </div>
+    <div class="nav">
+      <button id="prev" title="Previous image (←)">← Prev</button>
+      <button id="next" title="Next image (→)">Next →</button>
+      <button id="random" title="Random image in this dataset">Random</button>
+      <button id="reset" title="This dataset's default image">Default</button>
+    </div>
+  </header>
+
+  <div class="controls">
+    <label>Persistence threshold h
+      <input type="range" id="h" min="0" max="1" step="0.01" value="0.3">
+      <input type="number" id="hNum" min="0" max="1" step="0.01" value="0.3">
+    </label>
+    <label><input type="checkbox" id="show4" checked> <span class="swatch" style="background:var(--c4)"></span> 4-connectivity</label>
+    <label><input type="checkbox" id="show8" checked> <span class="swatch" style="background:var(--c8)"></span> 8-connectivity</label>
+    <label>Region colors
+      <input type="range" id="opacity" min="0" max="100" value="100" style="width:110px">
+    </label>
+    <span class="hint">h = 0 keeps every local minimum. Lower the region colors to see the grayscale image underneath.</span>
+  </div>
+
+  <section class="panels">
+    <figure><img id="imgOriginal" alt="original image"><figcaption><b>Original</b></figcaption></figure>
+    <figure><img id="imgGray" alt="grayscale input"><figcaption><b>Grayscale</b> <span class="stat">what the watershed floods</span></figcaption></figure>
+    <figure><img id="imgTruth" alt="ground truth"><figcaption id="truthCaption"><b>Ground truth</b></figcaption></figure>
+    <figure id="fig4"><div class="frame"><img class="under" alt=""><img class="overlay" id="ws4" alt="watershed, 4-connectivity"></div>
+      <figcaption><b>Watershed, 4-connectivity</b> <span class="stat" id="stat4"></span></figcaption></figure>
+    <figure id="fig8"><div class="frame"><img class="under" alt=""><img class="overlay" id="ws8" alt="watershed, 8-connectivity"></div>
+      <figcaption><b>Watershed, 8-connectivity</b> <span class="stat" id="stat8"></span></figcaption></figure>
+  </section>
+
+  <section class="chartbox">
+    <h3>Segmentation Covering vs. persistence threshold</h3>
+    <div class="hint">For each true region, the overlap (shared area ÷ combined area) with the watershed region that matches it best, averaged by size. Higher is better. Click the chart to jump to a threshold.</div>
+    <div class="legend" id="legend"></div>
+    <svg id="chart" viewBox="0 0 900 340" role="img" aria-label="Covering versus persistence threshold"></svg>
+    <p id="summary"></p>
+    <p class="note" id="truthNote"></p>
+  </section>
+</main>
+
+<div id="tip" hidden></div>
+
+<script>
+const TRUTH_NOTE = {
+  bsds300: "True regions: every region drawn by a grayscale annotator; the score is averaged over the annotators.",
+  weizmann1obj: "True region: the object only (the dataset's own protocol); the score is the overlap of the best single watershed region with it, averaged over the 3 annotators.",
+  dibco2017: "True regions: each connected blob of ink, counting ink pixels only (each basin also holds paper around its stroke).",
+};
+const DATASET_ORDER = ["bsds300", "weizmann1obj", "dibco2017"];
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const pct = x => x == null ? "–" : `${(100 * x).toFixed(0)}%`;
+
+let DATA = null;                   // /api/datasets
+let state = { dataset: "bsds300", id: null, h: 0.3, show4: true, show8: true };
+let image = null;                  // /api/image response
+let live = { 4: null, 8: null };   // /api/segment responses for the current h
+let requestSeq = { 4: 0, 8: 0 };
+
+// ---------------- URL hash: #dataset/id?h=0.3&c=48 ----------------
+function readHash() {
+  const m = location.hash.slice(1).match(/^([^/]+)\/([^?]+)(?:\?(.*))?$/);
+  if (!m || !DATA[m[1]]) return;
+  state.dataset = m[1];
+  state.id = decodeURIComponent(m[2]);
+  const q = new URLSearchParams(m[3] || "");
+  if (q.has("h")) state.h = clampH(parseFloat(q.get("h")));
+  if (q.has("c")) { state.show4 = q.get("c").includes("4"); state.show8 = q.get("c").includes("8"); }
+}
+function writeHash() {
+  const c = (state.show4 ? "4" : "") + (state.show8 ? "8" : "");
+  history.replaceState(null, "", `#${state.dataset}/${encodeURIComponent(state.id)}?h=${state.h}&c=${c}`);
+}
+const clampH = x => Math.min(1, Math.max(0, Math.round((isNaN(x) ? 0.3 : x) * 100) / 100));
+
+// ---------------- sidebar ----------------
+// Image each dataset opens on: the one used in the covering explainer for BSDS, then the first
+// presentation sample, then the first image
+const DEFAULT_IMAGE = { bsds300: "2092" };
+const lastViewed = {};  // dataset -> image id, so switching tabs comes back to the same image
+
+function defaultImage(d) {
+  const imgs = DATA[d].images;
+  const want = DEFAULT_IMAGE[d];
+  if (want && imgs.some(im => im.id === want)) return want;
+  return (imgs.find(im => im.sample) || imgs[0]).id;
+}
+
+function showDataset(d, id = null) {
+  state.dataset = d;
+  renderTabs();
+  renderGrids();
+  selectImage(id || lastViewed[d] || defaultImage(d));
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = "";
+  for (const d of DATASET_ORDER) {
+    const b = document.createElement("button");
+    b.textContent = DATA[d].name.replace(" 1-object", "");
+    b.className = d === state.dataset ? "on" : "";
+    b.onclick = () => { if (d !== state.dataset) showDataset(d); };
+    $("tabs").appendChild(b);
+  }
+}
+
+function orderedImages() {
+  const imgs = [...DATA[state.dataset].images];
+  const s = $("sort").value;
+  const key = im => im.best_c8 ?? -1;
+  if (s === "desc") imgs.sort((a, b) => key(b) - key(a));
+  if (s === "asc") imgs.sort((a, b) => key(a) - key(b));
+  return imgs;
+}
+
+function thumbButton(im) {
+  const b = document.createElement("button");
+  b.className = "thumb" + (im.id === state.id ? " on" : "");
+  b.dataset.id = im.id;
+  b.title = `${im.id} · ${im.width}×${im.height}` + (im.best_c8 != null ? ` · best 8-connectivity covering ${pct(im.best_c8)}` : "");
+  b.innerHTML = `<img loading="lazy" src="/img/${state.dataset}/${encodeURIComponent(im.id)}/thumb.png" alt="${im.id}">` +
+    (im.best_c8 != null ? `<span class="badge">${pct(im.best_c8)}</span>` : "");
+  b.onclick = () => selectImage(im.id);
+  return b;
+}
+
+function renderGrids() {
+  const samples = DATA[state.dataset].images.filter(im => im.sample);
+  $("samplesBlock").hidden = !samples.length;
+  $("samplesGrid").replaceChildren(...samples.map(thumbButton));
+  $("allHead").textContent = `All ${DATA[state.dataset].n} images`;
+  $("allGrid").replaceChildren(...orderedImages().map(thumbButton));
+}
+
+function step(delta) {
+  const imgs = orderedImages();
+  const i = imgs.findIndex(im => im.id === state.id);
+  selectImage(imgs[(i + delta + imgs.length) % imgs.length].id);
+}
+
+function randomImage() {
+  const imgs = DATA[state.dataset].images.filter(im => im.id !== state.id);
+  selectImage(imgs[Math.floor(Math.random() * imgs.length)].id);
+}
+
+// ---------------- image + segmentation ----------------
+async function selectImage(id) {
+  state.id = id;
+  lastViewed[state.dataset] = id;
+  for (const el of document.querySelectorAll(".thumb")) el.classList.toggle("on", el.dataset.id === id);
+  const current = $("allGrid").querySelector(".thumb.on");
+  if (current) current.scrollIntoView({ block: "nearest" });
+  const base = `/img/${state.dataset}/${encodeURIComponent(id)}`;
+  $("imgOriginal").src = `${base}/original.png`;
+  $("imgGray").src = `${base}/gray.png`;
+  $("imgTruth").src = `${base}/truth.png`;
+  for (const el of document.querySelectorAll("img.under")) el.src = `${base}/gray.png`;
+  for (const c of [4, 8]) { $(`ws${c}`).removeAttribute("src"); live[c] = null; }
+
+  image = await (await fetch(`/api/image/${state.dataset}/${encodeURIComponent(id)}`)).json();
+  $("title").textContent = `${DATA[state.dataset].name} · ${id}`;
+  $("subtitle").textContent = `${image.width}×${image.height} px${image.split !== "all" ? ` · ${image.split} split` : ""}` +
+    (DATA[state.dataset].images.find(im => im.id === id)?.sample ? " · presentation sample ★" : "");
+  $("truthCaption").innerHTML = `<b>Ground truth</b> <span class="stat">${image.truth_caption.replace("Ground truth: ", "")}</span>`;
+  $("truthNote").textContent = TRUTH_NOTE[state.dataset];
+  segment();
+}
+
+function segment() {
+  writeHash();
+  for (const c of [4, 8]) {
+    const on = state[`show${c}`];
+    $(`fig${c}`).hidden = !on;
+    if (on) segmentOne(c);
+  }
+  drawChart();
+}
+
+async function segmentOne(c) {
+  const seq = ++requestSeq[c];
+  const h = state.h;
+  $(`fig${c}`).querySelector(".frame").classList.add("busy");
+  $(`stat${c}`).textContent = "computing…";
+  try {
+    const r = await (await fetch(`/api/segment/${state.dataset}/${encodeURIComponent(state.id)}?conn=${c}&h=${h}`)).json();
+    if (seq !== requestSeq[c]) return;  // a newer request replaced this one
+    live[c] = r;
+    $(`ws${c}`).src = "data:image/png;base64," + r.image;
+    $(`stat${c}`).textContent = `h = ${r.h} · ${r.regions.toLocaleString()} regions · covering ${pct(r.covering)} · ${r.seconds.toFixed(2)} s`;
+    drawChart();
+  } catch (e) {
+    if (seq === requestSeq[c]) $(`stat${c}`).textContent = "failed";
+  } finally {
+    if (seq === requestSeq[c]) $(`fig${c}`).querySelector(".frame").classList.remove("busy");
+  }
+}
+
+function setH(x, run = true) {
+  state.h = clampH(x);
+  $("h").value = state.h;
+  $("hNum").value = state.h;
+  if (run) segment();
+}
+
+// ---------------- chart ----------------
+const W = 900, H = 340, M = { l: 52, r: 16, t: 12, b: 40 };
+const plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+let xMax = 0.5;
+const sx = h => M.l + (h / xMax) * plotW;
+const sy = v => M.t + (1 - v) * plotH;
+
+function seriesList() {
+  const out = [];
+  const mean = DATA[state.dataset].mean;
+  for (const c of [4, 8]) {
+    if (!state[`show${c}`]) continue;
+    const color = css(`--c${c}`);
+    if (image?.curve) out.push({ label: `This image, ${c}-conn`, color, dash: "", pts: image.curve[`c${c}`], marker: c === 4 ? "circle" : "square" });
+    if (mean[`c${c}`]) out.push({ label: `Dataset average, ${c}-conn`, color, dash: "6 4", pts: mean[`c${c}`], marker: null, faded: true });
+  }
+  return out;
+}
+
+function markerSvg(kind, x, y, color, r = 4.5) {
+  return kind === "square"
+    ? `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" rx="1.5" fill="${color}" stroke="${css("--panel")}" stroke-width="1.5"/>`
+    : `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" stroke="${css("--panel")}" stroke-width="1.5"/>`;
+}
+
+function drawChart() {
+  const svg = $("chart");
+  const series = seriesList();
+  const hs = series.flatMap(s => s.pts.map(p => p[0]));
+  xMax = Math.max(0.5, state.h, ...hs);
+  xMax = Math.ceil(xMax * 10) / 10;
+  let g = "";
+
+  for (let v = 0; v <= 1.0001; v += 0.2) {
+    g += `<line class="gridline" x1="${M.l}" x2="${W - M.r}" y1="${sy(v)}" y2="${sy(v)}"/>`;
+    g += `<text x="${M.l - 8}" y="${sy(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  }
+  for (let h = 0; h <= xMax + 1e-9; h += 0.1) {
+    g += `<text x="${sx(h)}" y="${H - M.b + 16}" text-anchor="middle">${h.toFixed(1)}</text>`;
+  }
+  g += `<line class="axis" x1="${M.l}" x2="${W - M.r}" y1="${sy(0)}" y2="${sy(0)}"/>`;
+  g += `<text x="${M.l + plotW / 2}" y="${H - 4}" text-anchor="middle">persistence threshold h (0 = every local minimum)</text>`;
+
+  // one-region baseline for this image
+  const base = image?.curve?.one_region;
+  if (base != null) {
+    g += `<line x1="${M.l}" x2="${W - M.r}" y1="${sy(base)}" y2="${sy(base)}" stroke="${css("--base")}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round"/>`;
+  }
+
+  // current threshold
+  g += `<line x1="${sx(state.h)}" x2="${sx(state.h)}" y1="${M.t}" y2="${sy(0)}" stroke="${css("--ink")}" stroke-width="1" opacity=".35"/>`;
+
+  for (const s of series) {
+    const d = s.pts.map((p, i) => `${i ? "L" : "M"}${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join("");
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.faded ? 2.5 : 2}" stroke-dasharray="${s.dash}" opacity="${s.faded ? 0.85 : 1}" stroke-linejoin="round"/>`;
+    if (s.marker) for (const p of s.pts) g += markerSvg(s.marker, sx(p[0]), sy(p[1]), s.color);
+  }
+
+  // live points at the chosen threshold: hollow rings
+  for (const c of [4, 8]) {
+    const r = live[c];
+    if (!state[`show${c}`] || !r || r.h !== state.h) continue;
+    g += `<circle cx="${sx(r.h)}" cy="${sy(r.covering)}" r="8" fill="none" stroke="${css(`--c${c}`)}" stroke-width="2.5"/>`;
+  }
+
+  g += `<rect id="hit" x="${M.l}" y="${M.t}" width="${plotW}" height="${plotH}" fill="transparent"/>`;
+  g += `<line id="cross" x1="0" x2="0" y1="${M.t}" y2="${sy(0)}" stroke="${css("--muted")}" stroke-width="1" visibility="hidden"/>`;
+  svg.innerHTML = g;
+  renderLegend(series, base != null);
+  renderSummary();
+  bindChartHover(series);
+}
+
+function renderLegend(series, hasBase) {
+  let html = "";
+  for (const s of series) {
+    const mk = s.marker ? (s.marker === "square"
+      ? `<rect x="7" y="2" width="8" height="8" rx="1.5" fill="${s.color}"/>`
+      : `<circle cx="11" cy="6" r="4" fill="${s.color}"/>`) : "";
+    html += `<span><svg width="22" height="12"><line x1="0" x2="22" y1="6" y2="6" stroke="${s.color}" stroke-width="2" stroke-dasharray="${s.dash}" opacity="${s.faded ? 0.85 : 1}"/>${mk}</svg>${s.label}</span>`;
+  }
+  if (hasBase) html += `<span><svg width="22" height="12"><line x1="0" x2="22" y1="6" y2="6" stroke="${css("--base")}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round"/></svg>This image as one region</span>`;
+  html += `<span><svg width="22" height="16"><circle cx="11" cy="8" r="6" fill="none" stroke="${css("--muted")}" stroke-width="2"/></svg>Chosen threshold (computed live)</span>`;
+  $("legend").innerHTML = html;
+}
+
+function nearest(pts, h) {
+  return pts.reduce((best, p) => Math.abs(p[0] - h) < Math.abs(best[0] - h) ? p : best, pts[0]);
+}
+
+function bindChartHover(series) {
+  const svg = $("chart"), tip = $("tip"), cross = svg.querySelector("#cross");
+  const allH = [...new Set(series.flatMap(s => s.pts.map(p => p[0])))].sort((a, b) => a - b);
+  const toH = evt => {
+    const pt = svg.createSVGPoint();
+    pt.x = evt.clientX; pt.y = evt.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return Math.min(xMax, Math.max(0, (p.x - M.l) / plotW * xMax));
+  };
+  svg.onmousemove = evt => {
+    if (!allH.length) return;
+    const h = nearest(allH.map(x => [x]), toH(evt))[0];
+    cross.setAttribute("x1", sx(h)); cross.setAttribute("x2", sx(h)); cross.setAttribute("visibility", "visible");
+    let rows = "";
+    for (const s of series) {
+      const p = s.pts.find(q => q[0] === h);
+      if (p) rows += `<tr><td><span class="swatch" style="background:${s.color};opacity:${s.faded ? .6 : 1}"></span> ${s.label}</td><td class="v">${pct(p[1])}</td></tr>`;
+    }
+    tip.innerHTML = `<b>h = ${h}${h === 0 ? " (every minimum)" : ""}</b><table>${rows}</table><span class="hint">click to segment at h = ${clampH(toH(evt))}</span>`;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(evt.clientX + 14, innerWidth - tip.offsetWidth - 8)}px`;
+    tip.style.top = `${evt.clientY + 14}px`;
+  };
+  svg.onmouseleave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  svg.onclick = evt => setH(toH(evt));
+}
+
+function renderSummary() {
+  if (!image?.curve) {
+    $("summary").innerHTML = "No covering scores yet for this dataset: run <code>evaluation/evaluate.py</code>.";
+    return;
+  }
+  const mean = DATA[state.dataset].mean;
+  const parts = [];
+  for (const c of [4, 8]) {
+    if (!state[`show${c}`]) continue;
+    const pts = image.curve[`c${c}`];
+    const best = pts.reduce((a, b) => b[1] > a[1] ? b : a);
+    const mbest = mean[`c${c}`].reduce((a, b) => b[1] > a[1] ? b : a);
+    const now = live[c] && live[c].h === state.h ? `at h = ${state.h}: <b>${pct(live[c].covering)}</b>; ` : "";
+    parts.push(`<b>${c}-connectivity</b> ${now}best for this image <b>${pct(best[1])}</b> at h = ${best[0]}; dataset average best ${pct(mbest[1])} at h = ${mbest[0]}`);
+  }
+  parts.push(`this image as one region: ${pct(image.curve.one_region)} (dataset average ${pct(mean.one_region)})`);
+  $("summary").innerHTML = parts.join("<br>");
+}
+
+// ---------------- wiring ----------------
+$("h").addEventListener("input", e => { $("hNum").value = e.target.value; state.h = clampH(+e.target.value); drawChart(); });
+$("h").addEventListener("change", e => setH(+e.target.value));
+$("hNum").addEventListener("change", e => setH(+e.target.value));
+$("show4").addEventListener("change", e => { state.show4 = e.target.checked; segment(); });
+$("show8").addEventListener("change", e => { state.show8 = e.target.checked; segment(); });
+$("opacity").addEventListener("input", e => {
+  for (const el of document.querySelectorAll("img.overlay")) el.style.opacity = e.target.value / 100;
+});
+$("sort").addEventListener("change", renderGrids);
+$("prev").addEventListener("click", () => step(-1));
+$("next").addEventListener("click", () => step(1));
+$("random").addEventListener("click", randomImage);
+$("reset").addEventListener("click", () => selectImage(defaultImage(state.dataset)));
+document.addEventListener("keydown", e => {
+  // Arrow keys step through images, except while a slider or number box has focus
+  if (e.target.matches("input, select, textarea")) return;
+  if (e.key === "ArrowLeft") step(-1);
+  if (e.key === "ArrowRight") step(1);
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawChart);
+
+(async () => {
+  DATA = await (await fetch("/api/datasets")).json();
+  readHash();
+  $("show4").checked = state.show4;
+  $("show8").checked = state.show8;
+  setH(state.h, false);
+  const linked = state.id && DATA[state.dataset].images.some(im => im.id === state.id);
+  showDataset(state.dataset, linked ? state.id : null);
+})();
+</script>
+</body>
+</html>
