@@ -1,0 +1,126 @@
+\documentclass[9pt]{extarticle}
+\usepackage[letterpaper,margin=0.5in,top=0.42in,bottom=0.42in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{multicol}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\columnsep}{0.22in}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.5pt}
+\setlist{nosep,leftmargin=1.1em}
+\pagestyle{empty}
+\linespread{1.07}
+
+\newcommand{\sect}[1]{\par\vspace{3pt}{\normalsize\bfseries\color{blue!45!black}#1}\par\vspace{1pt}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Dgm}{\mathrm{Dgm}}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Image Segmentation with Persistent Homology:}\\[3pt]
+  {\small Joshua, Paul, Wyatt}
+\end{center}
+\vspace{-6pt}
+\begin{center}
+  \includegraphics[width=\textwidth]{figs/summary.png}\\[-1pt]
+  {\footnotesize\textbf{Figure.} (a) Watershed input. (b) Its $H_0$ diagram; red: the 11 finite classes with persistence $>0.3$. (c) The resulting 12 regions.
+  (d) Average covering vs.\ $h$; dashed: one-region baselines.\par}
+\end{center}
+\vspace{-8pt}
+
+\begin{multicols}{2}
+
+\sect{Problem and data}
+\emph{Image segmentation} labels each pixel with a meaningful region. 
+The watershed algorithm produces one region per local minimum, but real images are likely to have thousands. 
+We use $H_0$ persistence to determine the most important to keep and discard the rest, on three datasets with human ground truth values:
+\begin{itemize}
+  \item \textbf{BSDS300}: 300 natural or outdoor photos.
+  \item \textbf{Weizmann 1-object}: 100 images of one object.
+  \item \textbf{DIBCO 2017}: 20 document pages with handwriting.
+\end{itemize}
+
+\sect{Topological methodology}
+Images are first converted to greyscale and normalized.
+
+\textbf{Filtration.} Let $f:P\to[0,1]$ be pixel intensity and $G$ the graph joining each
+pixel to its neighbors $($the number of which varies with implementation$)$, and edges will enter at the larger endpoint value. 
+The sublevel sets $G(t)=\{\sigma : f(\sigma)\le t\}$ fill the image with ``water'' from its darkest pixels as $t$ rises.
+
+\textbf{$H_0$ barcode.} A component of $G(t)$ is a \emph{basin}, born at a local minimum
+$b$. When two basins meet at saddle value $d$, the elder rule kills the one with the higher
+minimum, giving the pair $(b,d)$ with persistence $d-b$ equivalent to the basin's depth below its lowest
+pass. Union--find over the sorted pixels takes $O(N\log N)$ for $N$ pixels.
+
+\textbf{Persistence-filtered watershed.} We flood only from minima whose $H_0$ class has
+persistence $>h$ (a parameter we choose), so shallow basins merge into deeper neighbors
+and each region.
+
+By stability, $d_B(\Dgm f,\Dgm g)\le\|f-g\|_\infty$: noise of
+amplitude $\varepsilon$ only creates bars shorter than $2\varepsilon$ and cannot remove longer
+ones. So $h$ is how we may set a threshold for what is noise.
+
+\textbf{Experiment.} For both 4- and 8-connectivity, we use $h\in\{0,0.1,0.15,0.2,0.25,0.3,0.5\}$ 
+to get 14 outputs per image. We score with \emph{Segmentation Covering}
+$\frac{1}{N}\sum_R |R|\max_S |R\cap S|/|R\cup S|$ over the ground truth regions $R$ and our regions
+$S$, which penalizes splitting, merging, and segment misallignment. 
+We can also consider a baseline in which the whole image is considered one region.
+
+\sect{Key results}
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & all minima & best $h$ & regions & best & one region \\
+\midrule
+BSDS300   & 1\%  & 0.3 & 54  & \textbf{35\%} & 33\% \\
+Weizmann  & 1\%  & 0.5 & 4   & \textbf{29\%} & 27\% \\
+DIBCO     & 13\% & 0.3 & 402 & \textbf{83\%} & 2\% \\
+\bottomrule
+\end{tabular}\\[1pt]
+{\scriptsize Dataset averages, 8-connectivity; ``regions'' is the mean count at the best $h$.}
+\end{center}
+\vspace{-3pt}
+\begin{itemize}
+  \item \textbf{The diagram has a gap.} In (b), nearly all 8{,}461 points hug the
+    diagonal (grass and sky texture); $h=0.3$ keeps the 12 far from it.
+  \item \textbf{Filtering is essential.} Unfiltered watershed shatters every region;
+    on each dataset the score rises steadily up to $h=0.3$.
+\end{itemize}
+
+\sect{Domain interpretation}
+An $H_0$ class is a dark region enclosed by brighter pixels. Births happen at its darkest
+pixel, and deaths occur at saddle points when a basin is abosorbed by a deeper neighbor.
+Persistence sets the threshold for how deep a basin must be before dying in order to be given a seed for the flood-fill step.
+\begin{itemize}
+  \item \textbf{BSDS \& Weizmann} Images in natural scenes are sometimes good candidates for watershed segmentation; however, 
+  the nature of the algorithm does not make this inherent, so it should not be assumed to be the case. 
+  In fact, here we see that more often than not, watershed scores or performs very poorly on these datasets. 
+  \item \textbf{DIBOC:} The high scores of this dataset indicate good segmentation; however, visual inspection would say otherwise.
+  This datasets is a good reminder that quantitative evaluations of segmentation tasks may not transfer (image) domains as expected,
+  so scrutiny must be used to when determining appropriate metrics.
+  \item \textbf{Other Datasets:} Data from a domain in which intensity more closely correlates to a meaningful feature, such as elevation in a digital elevation map, appear clearly more appropriate instances for watershed.
+  Our text notes that some other data, such as specially crafted biological image data, may also be well-suited to watershed, but this is not always the case; further, such specially crafted datasets may be difficult to find for academic purposes online.
+\end{itemize}
+
+\vspace{2pt}
+{\scriptsize\textbf{References.}
+Edelsbrunner \& Harer, \emph{Computational Topology}, 2010;
+Cohen-Steiner et al., DCG 2007 (stability);
+Arbel\'aez et al., PAMI 2011 (covering);
+Martin et al., ICCV 2001;
+Alpert et al., CVPR 2007;
+Pratikakis et al., ICDAR 2017.\par}
+
+\end{multicols}
+
+
+\end{document}
