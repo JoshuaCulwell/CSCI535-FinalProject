@@ -152,15 +152,15 @@
 \begin{frame}{Otsu's Method: Defining the Two Classes}
     For a threshold \(i\), split the pixels into two classes:
     \begin{itemize}
-        \item \(C_0\): pixels with intensity \(\le i\), shown in black.
-        \item \(C_1\): pixels with intensity \(> i\), shown in white.
+        \item \(C_0\): pixels with intensity \(\le i\).
+        \item \(C_1\): pixels with intensity \(> i\).
     \end{itemize}
-    
+
     \medskip
     \textbf{Example at threshold \(i=3\)}\par
     The line in the histogram marks the split. Each frequency
     tells us how many times to list that intensity.
-    
+
     \[
     \begin{array}{r|ccc|cc}
         \text{Intensity} & 1 & 2 & 3 & 7 & 8 \\ \hline
@@ -169,13 +169,52 @@
         \alert<3>{2} & \alert<3>{2}
     \end{array}
     \]
-    
+
     \[
     \begin{aligned}
         &\uncover<2->{C_0:\;1,1,2,2,3} \\[4pt]
         &\uncover<3->{C_1:\;7,7,8,8}
     \end{aligned}
     \]
+\end{frame}
+
+\begin{frame}[noframenumbering]{Otsu's Method: Defining the Two Classes}
+    For a threshold \(i\), split the pixels into two classes:
+    \begin{itemize}
+        \item \(C_0\): pixels with intensity \(\le i\), shown in black.
+        \item \(C_1\): pixels with intensity \(> i\), shown in white.
+    \end{itemize}
+
+    \medskip
+    \textbf{Example at threshold \(i=3\)}\par
+    The line in the histogram marks the split. Each frequency
+    tells us how many times to list that intensity.
+
+    \[
+    \begin{array}{r|ccc|cc}
+        \text{Intensity} & 1 & 2 & 3 & 7 & 8 \\ \hline
+        \text{Frequency} &
+        2 & 2 & 1 &
+        \alert{2} & \alert{2}
+    \end{array}
+    \]
+    \vspace{-1.2em}
+    \begin{columns}[c,onlytextwidth]
+        \begin{column}{0.5\textwidth}
+            \[
+            \begin{aligned}
+                &C_0:\;1,1,2,2,3 \\[4pt]
+                &C_1:\;7,7,8,8
+            \end{aligned}
+            \]
+        \end{column}
+        \begin{column}{0.45\textwidth}
+            \centering
+            \includegraphics[height=0.22\textheight]
+            {figs/otsu-mask-threshold-3.png}\par
+            {\footnotesize Otsu segmentation at \(i=3\)}\par
+        \end{column}
+    \end{columns}
 \end{frame}
 
 \begin{frame}{How Does Otsu Score a Split?}
@@ -336,7 +375,7 @@
     \uncover<5->{%
         \begin{block}{Time complexity}
             Histogram \(\Theta(N)\), threshold sweep \(\Theta(L)\), mask 
-            \(O(N)\).
+            \(\Theta(N)\).
             Total time \(\boxed{\Theta(N+L)}\).
         \end{block}
     }
