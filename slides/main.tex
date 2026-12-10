@@ -12,7 +12,6 @@
     \end{beamercolorbox}%
 }
 \title[Image Segmentation]{Image Segmentation}
-\subtitle{subtitle}
 \author{Joshua, Paul, Wyatt}
 \institute{CSCI 535}
 \date{}
@@ -250,7 +249,7 @@
                 \[
                 w_1=\frac{7}{9},
                 \qquad
-                \mu_1=\frac{2+2+3+7+7+8+8}{7}=\frac{37}{7}
+                \mu_1=\frac{2+2+3+7+7+8+8}{7}\approx 5.29
                 \]
             }
             
@@ -258,7 +257,7 @@
                 \textbf{Score at threshold}
                 \[
                 S(1)=\frac{2}{9}\times\frac{7}{9}
-                \left(1-\frac{37}{7}\right)^2
+                (1-5.29)^2
                 \approx \boxed{3.17}
                 \]
             }
@@ -372,13 +371,12 @@
         Compare every pixel with the winning threshold.
     \end{enumerate}
     
-    \uncover<5->{%
-        \begin{block}{Time complexity}
-            Histogram \(\Theta(N)\), threshold sweep \(\Theta(L)\), mask 
-            \(\Theta(N)\).
-            Total time \(\boxed{\Theta(N+L)}\).
-        \end{block}
-    }
+    \begin{block}{Time complexity}
+        \uncover<1->{Histogram \(\Theta(N)\)}%
+        \uncover<2->{, threshold sweep \(\Theta(L)\)}%
+        \uncover<4->{, mask \(\Theta(N)\).}
+        \uncover<5->{Total time \(\boxed{\Theta(N+L)}\).}
+    \end{block}
 \end{frame}
 
 \begin{frame}[t]{Otsu on Real Images}
