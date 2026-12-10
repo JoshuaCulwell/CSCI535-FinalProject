@@ -379,8 +379,90 @@
             Total time \(\boxed{\Theta(N+L)}\).
         \end{block}
     }
-    \uncover<6->{Unfortunately, this does not use computational topology tools. 
-    So....}
+\end{frame}
+
+\begin{frame}[t]{Otsu on Real Images}
+    \begin{columns}[c,onlytextwidth]
+        \begin{column}{0.70\textwidth}
+            \includegraphics[width=\linewidth]{figs/otsu/success.png}
+        \end{column}
+        \begin{column}{0.28\textwidth}
+            \small\textbf{Works.} Ink and paper form two separate peaks.
+            The dark class matches the true ink with 78\% overlap (IoU).\par
+            {\tiny DIBCO 2017, page 6 \cite{pratikakis2017dibco}\par}
+        \end{column}
+    \end{columns}
+
+    \medskip
+    \uncover<2->{%
+    \begin{columns}[c,onlytextwidth]
+        \begin{column}{0.70\textwidth}
+            \includegraphics[width=\linewidth]{figs/otsu/failure.png}
+        \end{column}
+        \begin{column}{0.28\textwidth}
+            \small\textbf{Fails.} The meerkat and the gravel share the same
+            grays, so there is one broad hump. The threshold splits the gravel
+            texture, and the dark class matches the meerkat with only 40\%
+            overlap.\par
+            {\tiny Weizmann 1-object, london\_zoo3 \cite{alpert2007segmentation}\par}
+        \end{column}
+    \end{columns}
+    }
+\end{frame}
+
+\begin{frame}[t]{Otsu's Mask Is a Sublevel Set}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.60\textwidth}
+            \begin{itemize}
+                \item Treat the image as a function
+                \(f:\text{pixels}\to\text{intensities}\).
+                Otsu's dark class is a \textbf{sublevel set}:
+                \[
+                C_0=\{x : f(x)\le i\}=f^{-1}(-\infty,i].
+                \]
+                \item<2-> Count its connected pieces (its \(H_0\)).
+                At \(i=3\), using up/down/left/right neighbors:
+                \textbf{3 pieces}.
+                \item<3-> Now slide the threshold through every value:
+            \end{itemize}
+            \uncover<3->{%
+                \[
+                \begin{array}{l|ccccc}
+                    \text{Threshold } t & 1 & 2 & \mathbf{3} & 7 & 8 \\ \hline
+                    \text{Pieces (4 neighbors)} & 2 & 3 & \mathbf{3} & 1 & 1 \\
+                    \uncover<4->{\text{Pieces (8 neighbors)}} &
+                    \uncover<4->{1} & \uncover<4->{1} & \uncover<4->{\mathbf{1}} &
+                    \uncover<4->{1} & \uncover<4->{1}
+                \end{array}
+                \]
+            }
+            \uncover<5->{%
+                \textbf{Otsu keeps one column.} Persistence keeps the whole
+                table: when each piece is born and when it merges.
+            }
+        \end{column}
+
+        \begin{column}{0.36\textwidth}
+            \centering
+            \begin{tikzpicture}
+                \node[anchor=south west,inner sep=0] (mask) at (0,0)
+                    {\includegraphics[height=0.42\textheight]{figs/otsu-mask-threshold-3.png}};
+                \begin{scope}[x={(mask.south east)},y={(mask.north west)}]
+                    \only<2->{%
+                        \node[text=white,font=\bfseries\Large] at (0.5,0.803) {1};
+                        \node[text=white,font=\bfseries\Large] at (0.197,0.348) {2};
+                        \node[text=white,font=\bfseries\Large] at (0.803,0.348) {3};
+                    }
+                \end{scope}
+            \end{tikzpicture}\par
+            {\footnotesize Otsu mask at \(i=3\)\par}
+            \uncover<4->{%
+                \smallskip
+                {\footnotesize With diagonal neighbors, piece 1 touches
+                pieces 2 and 3, so all three join.\par}
+            }
+        \end{column}
+    \end{columns}
 \end{frame}
 
 \section{Image Segmentation with Computational Topology}
